@@ -162,9 +162,20 @@ def discover_sites(dataset: Dataset, progress=None, log=None) -> dict:
             if progress:
                 progress(i / max(1, len(todo)), f"{round_label}{st} ({i + 1}/{len(todo)})")
             try:
-                sites, _ = _nwis().get_info(
+                info_kwargs = dict(
                     stateCd=st, parameterCd=codes, seriesCatalogOutput=True
                 )
+                if services == ["dv"]:
+                    # Ask NWIS for daily-value series only. Without this the
+                    # inventory carries every field-sample series those sites
+                    # ever had and the filter throws almost all of it away:
+                    # New Jersey returns 98.8 MB and 625,857 rows against
+                    # 7.2 MB and 43,786 rows, for the identical daily-mean
+                    # series and the identical qualifying sites. This is the
+                    # difference between a CONUS discovery taking half an hour
+                    # and taking a couple of minutes.
+                    info_kwargs["hasDataTypeCd"] = "dv"
+                sites, _ = _nwis().get_info(**info_kwargs)
             except Exception as e:
                 failed.append(st)
                 _log(log, f"{st}: FAILED ({type(e).__name__}: {str(e)[:120]})")
