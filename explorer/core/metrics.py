@@ -31,13 +31,6 @@ from .normalized_mi import normalized_mi as _binned_normalized_mi
 
 DEFAULT_MIN_PAIRED_DAYS = 30
 
-# Legacy column names, kept so the demo fallback CSVs still line up.
-MEDIAN_FLOW_COL = "median_00060_Mean"
-MEDIAN_NO3_COL = "median_no3no2"
-MEDIAN_DO_COL = "median_do_mg_l"
-MI_FLOW_NO3_COL = "mutual_information_flow_no3"
-MI_NO3_DO_COL = "mutual_information_no3_do"
-
 
 def mutual_information(x, y, *, random_state: int = 0) -> float:
     """MI between two paired, equal-length daily series. NaN if too few points."""

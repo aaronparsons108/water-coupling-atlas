@@ -13,7 +13,7 @@ import pandas as pd
 from . import cache, filters
 from .metrics import DEFAULT_MIN_PAIRED_DAYS
 from .conversions import normalize_usgs_site_no
-from .metadata import load_dataset_metadata, load_fallback_metrics_general
+from .metadata import load_dataset_metadata
 from .seasons import months_for_period
 
 # Internal join key, dropped before the table is returned.
@@ -26,10 +26,9 @@ def data_mode(dataset) -> dict:
     # configuration currently on the dataset. While it is a draft or mid-build,
     # anything on disk describes an older set of groups, so recompute is
     # refused rather than served under labels it was not built with.
-    settled = dataset.is_demo or dataset.status == dataset.STATUS_READY
+    settled = dataset.status == dataset.STATUS_READY
     return {
         "recompute_enabled": settled and cache.dataset_daily_available(dataset),
-        "is_demo": dataset.is_demo,
     }
 
 
@@ -78,17 +77,6 @@ def assemble(
             min_paired_days=min_paired_days,
         )
         used_mode = "recompute"
-    elif dataset.is_demo:
-        metrics = load_fallback_metrics_general()
-        used_mode = "fallback"
-        inert = [name for name, active in time_controls.items() if active]
-        if inert:
-            warnings.append(
-                f"Showing full-window values: {_join(inert)} cannot be applied "
-                "without the parsed daily cache. Point NITRO_DATA_ROOT at a "
-                "nitro-research checkout and run `python manage.py build_cache` "
-                "to enable them."
-            )
     else:
         metrics = pd.DataFrame(columns=["site_no"])
         used_mode = "missing"

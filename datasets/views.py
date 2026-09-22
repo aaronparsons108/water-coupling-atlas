@@ -35,7 +35,6 @@ def _dataset_card(ds: Dataset) -> dict:
         "name": ds.name,
         "status": ds.status,
         "status_label": ds.get_status_display(),
-        "is_demo": ds.is_demo,
         "groups": [
             {"position": g.position, "label": g.label, "n_codes": len(g.pmcodes)}
             for g in ds.groups.all()
@@ -48,24 +47,6 @@ def _dataset_card(ds: Dataset) -> dict:
 
 
 def list_view(request):
-    # Lazily ensure the demo exists so a fresh clone has something to open.
-    # Seeding needs the parameter catalog, which needs either the committed
-    # snapshot or network access; if neither is there, say so instead of
-    # showing an unexplained empty page.
-    seed_error = ""
-    if not Dataset.objects.filter(is_demo=True).exists():
-        try:
-            from .management.commands.seed_demo import seed_demo_dataset
-
-            seed_demo_dataset()
-        except Exception as e:
-            seed_error = (
-                f"The bundled demo dataset could not be built ({type(e).__name__}: "
-                f"{e}). The parameter-code catalog is needed to seed it: place a "
-                "snapshot at data/pmcode_catalog.csv, or run "
-                "`python manage.py seed_demo` once with network access."
-            )
-
     datasets = (
         Dataset.objects.all()
         .prefetch_related("groups")
@@ -75,7 +56,7 @@ def list_view(request):
         )
     )
     cards = [_dataset_card(d) for d in datasets]
-    return render(request, "datasets/list.html", {"cards": cards, "seed_error": seed_error})
+    return render(request, "datasets/list.html", {"cards": cards})
 
 
 @require_POST
@@ -100,7 +81,6 @@ def setup_view(request, pk: int):
     bootstrap = {
         "id": ds.id,
         "name": ds.name,
-        "is_demo": ds.is_demo,
         "start_date": ds.start_date.isoformat(),
         "end_date": ds.end_date.isoformat(),
         "states": ds.states,
@@ -210,8 +190,6 @@ def _parse_setup_payload(data) -> tuple[dict, str]:
 @require_POST
 def setup_save(request, pk: int):
     ds = get_object_or_404(Dataset, pk=pk)
-    if ds.is_demo:
-        return JsonResponse({"error": "The demo dataset is read-only."}, status=400)
     if jobs.dataset_has_running_job(ds):
         return JsonResponse({"error": "A job is running for this dataset."}, status=409)
 
@@ -276,7 +254,6 @@ def sites_view(request, pk: int):
     bootstrap = {
         "id": ds.id,
         "status": ds.status,
-        "is_demo": ds.is_demo,
         "groups": [{"position": g.position, "label": g.label} for g in ds.groups_ordered()],
         "n_sites": ds.sites.count(),
     }
@@ -286,8 +263,6 @@ def sites_view(request, pk: int):
 @require_POST
 def discover_start(request, pk: int):
     ds = get_object_or_404(Dataset, pk=pk)
-    if ds.is_demo:
-        return JsonResponse({"error": "The demo dataset is read-only."}, status=400)
     if not ds.groups.exists():
         return JsonResponse({"error": "Configure parameter groups first."}, status=400)
     job = jobs.start_job(ds, Job.KIND_DISCOVER)
@@ -355,8 +330,6 @@ def sites_data(request, pk: int):
 @require_POST
 def sites_save(request, pk: int):
     ds = get_object_or_404(Dataset, pk=pk)
-    if ds.is_demo:
-        return JsonResponse({"error": "The demo dataset is read-only."}, status=400)
     if jobs.dataset_has_running_job(ds):
         return JsonResponse(
             {"error": "A job is running for this dataset; wait for it to finish."},
@@ -395,7 +368,6 @@ def download_view(request, pk: int):
         "id": ds.id,
         "slug": ds.slug,
         "status": ds.status,
-        "is_demo": ds.is_demo,
         "n_selected": ds.sites.filter(selected=True).count(),
         "n_codes": len(ds.all_pmcodes()),
         "codes": ds.all_pmcodes(),
@@ -409,8 +381,6 @@ def download_view(request, pk: int):
 @require_POST
 def download_start(request, pk: int):
     ds = get_object_or_404(Dataset, pk=pk)
-    if ds.is_demo:
-        return JsonResponse({"error": "The demo dataset is read-only."}, status=400)
     if not ds.sites.filter(selected=True).exists():
         return JsonResponse(
             {"error": "No sites selected. Run discovery and pick some first."}, status=400
@@ -424,8 +394,6 @@ def download_start(request, pk: int):
 @require_POST
 def delete_view(request, pk: int):
     ds = get_object_or_404(Dataset, pk=pk)
-    if ds.is_demo:
-        return JsonResponse({"error": "The demo dataset cannot be deleted."}, status=400)
     if jobs.dataset_has_running_job(ds):
         return JsonResponse({"error": "A job is running for this dataset."}, status=409)
     store = ds.store_dir

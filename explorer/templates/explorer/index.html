@@ -42,7 +42,7 @@
       </div>
       <nav class="topnav" aria-label="Site navigation">
         <a href="/datasets/">Datasets</a>
-        {% if not ds.is_demo %}<a href="/datasets/{{ ds.id }}/download/">Extraction steps</a>{% endif %}
+        <a href="/datasets/{{ ds.id }}/download/">Extraction steps</a>
         <button type="button" class="icon-btn" id="theme-toggle"
                 aria-label="Toggle color theme" title="Toggle color theme">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

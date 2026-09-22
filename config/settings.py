@@ -27,28 +27,15 @@ def _env_list(name: str, default: list[str]) -> list[str]:
 
 # --- Data locations ---------------------------------------------------------
 
-# Committed summary CSVs: demo site metadata, fallback metrics, and the USGS
-# parameter-code snapshot that keeps the picker working offline.
+# Committed data: the USGS parameter-code snapshot that keeps the picker
+# working offline.
 DATA_DIR = BASE_DIR / "data"
 
-# Parsed daily-value caches (Parquet), rebuilt with: python manage.py build_cache
+# Scratch cache for the parameter-code catalog.
 CACHE_DIR = Path(os.environ.get("NITRO_CACHE_DIR", BASE_DIR / ".cache"))
 
 # Per-dataset storage: raw downloads plus the built daily tables. Gitignored.
 DATASETS_STORE_DIR = Path(os.environ.get("NITRO_DATASETS_DIR", BASE_DIR / "datasets_store"))
-
-# Root of the research checkout holding the raw sitedata/ used only to rebuild
-# the demo cache. Without it the demo serves full-window values from the
-# committed CSVs and says so in the explorer.
-NITRO_DATA_ROOT = Path(
-    os.environ.get("NITRO_DATA_ROOT", BASE_DIR.parent / "nitro-research")
-)
-SITEDATA_DIR = NITRO_DATA_ROOT / "sitedata"
-
-# The study window. Any sub-window may be requested; dates outside it simply
-# have no data behind them.
-DATE_START = "2008-01-01"
-DATE_END = "2026-02-26"
 
 # --- Core -------------------------------------------------------------------
 

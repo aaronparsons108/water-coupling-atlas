@@ -3,7 +3,6 @@
 {% block page_class %}page-wide{% endblock %}
 
 {% block content %}
-{% if seed_error %}<div class="error-box">{{ seed_error }}</div>{% endif %}
 
 <section class="panel" aria-labelledby="hd-datasets">
   <div class="panel-head">
@@ -37,14 +36,12 @@
     </div>
     <div class="meta">
       {{ c.n_selected }} of {{ c.n_sites }} sites selected &middot; created {{ c.created }}
-      {% if c.is_demo %}&middot; bundled demo{% endif %}
     </div>
     {% if c.error %}<div class="error-box">{{ c.error }}</div>{% endif %}
     <div class="ds-actions">
       {% if c.status == "ready" %}
         <a class="btn primary" href="/explorer/{{ c.slug }}/">Explore</a>
       {% endif %}
-      {% if not c.is_demo %}
         {% if c.status == "draft" or c.status == "error" %}
           <a class="btn" href="{% url 'datasets:setup' c.id %}">Set up</a>
         {% elif c.status == "sites_ready" %}
@@ -61,7 +58,6 @@
           <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
           <button type="submit" class="btn danger">Delete</button>
         </form>
-      {% endif %}
     </div>
   </article>
   {% empty %}

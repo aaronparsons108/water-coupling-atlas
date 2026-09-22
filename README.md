@@ -26,8 +26,10 @@ season, month, region and basin.
    range, season or month. An interactive Plotly map and scatter, a sortable
    table, and PNG and CSV downloads throughout.
 
-A bundled **demo dataset** (the original nitrate / streamflow / dissolved-oxygen
-research this tool grew out of, 169 CONUS sites) works out of the box.
+Nothing is bundled: you build your own extraction, and the app keeps it under
+`datasets_store/`. The **Load NO3NO2-DO-Streamflow example** button on the
+setup page fills in the nitrate study's parameter groups if you want a
+worked starting point.
 
 ## Quick start
 
@@ -42,7 +44,6 @@ py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_demo
 python manage.py runserver
 ```
 
@@ -63,21 +64,22 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_demo
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/>. You should land on **Your extractions** with a
-single card, **Nitrate research (demo)**, marked READY with 169 of 169 sites
-selected; click **Explore** on it. `seed_demo` builds that dataset from the
-bundled CSVs: 169 CONUS sites across three parameter groups. Click **New
-extraction** to build your own.
+Open <http://127.0.0.1:8000/>. You should land on **Your extractions**, empty,
+with a **Start your first extraction** button. That runs the four steps above;
+discovery queries USGS one state at a time, so a CONUS run takes a while.
 
-The database (`db.sqlite3`) is not part of the repository, so a fresh clone
-starts with no extractions at all and `seed_demo` creates the only one. To get
-back to that state later, delete `db.sqlite3` and rerun `migrate` and
-`seed_demo`; that also discards anything under `datasets_store/`, which is
-where a wizard extraction keeps its downloads.
+Neither the database (`db.sqlite3`) nor `datasets_store/` is part of the
+repository, so a fresh clone starts with no extractions and downloads nothing
+until you ask it to. To get back to that state later, delete `db.sqlite3` and
+everything under `datasets_store/`, then rerun `migrate`.
+
+**Discovery and download need USGS's legacy WaterServices API**, which USGS is
+decommissioning in early 2027 and has already begun degrading; if discovery
+returns HTTP 503, that is the service, not this app. The explorer works offline
+on extractions you have already downloaded.
 
 ## How an extraction works
 
@@ -106,9 +108,10 @@ questions:
   that B explains". Both numerator and denominator use one self-consistent
   Freedman-Diaconis histogram, which is what keeps the ratio in range.
 
-  **Known bias.** Bounded is not unbiased. Shuffling one series at each demo
-  site destroys any real dependence, yet this estimator still returns a mean
-  normalized MI of 0.081, against a mean reported value of 0.223. The shuffled
+  **Known bias.** Bounded is not unbiased. Measured on a 169-site nitrate
+  and streamflow extraction: shuffling one series at each site destroys any
+  real dependence, yet this estimator still returns a mean normalized MI of
+  0.081, against a mean reported value of 0.223. The shuffled
   value rises as the record shortens (Spearman -0.72 against paired days), so a
   map coloured by normalized MI is partly a map of record length, and a
   seasonal slice inflates it further. Read these values as upper bounds, and
@@ -127,23 +130,6 @@ Notes:
   needed.
 - Deleting a dataset from the list page removes its downloads with it.
 
-## The demo dataset and research parity
-
-`data/` ships small summary CSVs from the original nitrate study. The demo's
-full-window metrics match those exports to floating-point precision (median
-streamflow, median NO3+NO2 as mg/L-N, median DO, MI(flow, NO3+NO2) and
-MI(NO3+NO2, DO)), including two quirks of the original analysis reproduced
-through per-pair rules in `Dataset.pairing_gates`.
-
-The demo's daily tables ship with the repo (`.cache/*.parquet`, 5.4 MB), so
-date, season and month recompute work as soon as `seed_demo` has run. To
-rebuild them from the original research data, point `NITRO_DATA_ROOT` at a
-nitro-research checkout containing `sitedata/` and run
-`python manage.py build_cache`. Without those tables the demo still renders,
-serving full-window values from the committed CSVs and labelling the affected
-controls **inactive** in the results banner rather than returning numbers the
-filters did not actually produce.
-
 ## Layout
 
 ```
@@ -154,9 +140,10 @@ explorer/          analysis UI: filter form, results/CSV/PNG endpoints
   core/            dataset-aware metrics, caching, Plotly figures, filters
   static/explorer/ theme.js (theme), charts.js (one Plotly styling path),
                    app.js (explorer page), app.css (shared design tokens)
-data/              committed: demo summary CSVs + USGS parameter-code snapshot
+data/              committed: the USGS parameter-code snapshot, so the code
+                   picker works without network access
 datasets_store/    per-dataset downloads + daily tables (gitignored)
-.cache/            demo daily tables (committed) + parameter-code cache
+.cache/            parameter-code cache (gitignored)
 ```
 
 `explorer/static/explorer/app.css` holds the design tokens for the whole app,

@@ -42,15 +42,8 @@ TEXT_COLUMNS = {
 }
 
 
-def _get_dataset(slug: str | None) -> Dataset:
-    if slug:
-        return get_object_or_404(Dataset, slug=slug)
-    demo = Dataset.objects.filter(is_demo=True).first()
-    if demo is None:
-        from datasets.management.commands.seed_demo import seed_demo_dataset
-
-        demo = seed_demo_dataset()
-    return demo
+def _get_dataset(slug: str) -> Dataset:
+    return get_object_or_404(Dataset, slug=slug)
 
 
 def _labels(schema: dict) -> dict:
@@ -113,8 +106,9 @@ def _build_figures(table, fk, fig_schema):
 
 def index(request, slug: str | None = None):
     if slug is None:
-        ds = _get_dataset(None)
-        return redirect("explorer:index", slug=ds.slug)
+        # Nothing is bundled, so there is no default dataset to open: send the
+        # visitor to the list, where they can pick one or build one.
+        return redirect("datasets:list")
     ds = _get_dataset(slug)
     schema = ds.metric_schema()
     form = FilterForm(ds)

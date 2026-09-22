@@ -56,15 +56,15 @@ class Dataset(models.Model):
     exclude_wells = models.BooleanField(default=True)  # drop 15-digit site ids
     min_count_per_series = models.PositiveIntegerField(default=1)
 
-    is_demo = models.BooleanField(default=False)
     error_message = models.TextField(blank=True, default="")
     # Unit-normalization report from the build step: list of dicts
     # {"group": pos, "code": ..., "action": "kept|converted|excluded", "detail": ...}
     unit_report = models.JSONField(default=list, blank=True)
-    # Demo-parity rules, keyed "i,j". When pairing groups i and j for MI, a
-    # "gate" first restricts group i's days to those also paired with the gate
-    # group, and "x" pins which series the estimator receives as X. The original
-    # study paired DO against the flow-gated NO3 series; wizard datasets use {}.
+    # Pairing rules, keyed "i,j". When pairing groups i and j for MI, a "gate"
+    # first restricts group i's days to those also paired with the gate group,
+    # and "x" pins which series the estimator receives as X. Nothing sets these
+    # today; the k-NN estimator is not symmetric, so "x" is how a caller would
+    # pin the direction.
     pairing_gates = models.JSONField(default=dict, blank=True)
 
     class Meta:
