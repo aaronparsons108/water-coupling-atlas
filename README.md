@@ -33,18 +33,51 @@ research this tool grew out of, 169 CONUS sites) works out of the box.
 
 Requires Python 3.12 or newer. Tested on 3.13 (Windows) and 3.14 (Linux).
 
-```bash
-python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/aaronparsons108/USGS-water-explorer
+cd USGS-water-explorer
+py -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_demo
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/>. `seed_demo` builds the **Nitrate research
-(demo)** dataset from the bundled CSVs: 169 CONUS sites across three parameter
-groups, ready to explore. Click **New extraction** to build your own.
+If PowerShell blocks the activation script, either allow scripts for this one
+session with `Set-ExecutionPolicy -Scope Process RemoteSigned`, or skip
+activation entirely and use `.venv\Scripts\python.exe` wherever the steps say
+`python`. Note that `source .venv/bin/activate` is Unix syntax and does not
+work in PowerShell, and that activating matters: without it `python` and `pip`
+are whichever ones are already on your PATH, which on an Anaconda machine means
+installing into the base environment rather than this project.
+
+**macOS / Linux:**
+
+```bash
+git clone https://github.com/aaronparsons108/USGS-water-explorer
+cd USGS-water-explorer
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver
+```
+
+Open <http://127.0.0.1:8000/>. You should land on **Your extractions** with a
+single card, **Nitrate research (demo)**, marked READY with 169 of 169 sites
+selected; click **Explore** on it. `seed_demo` builds that dataset from the
+bundled CSVs: 169 CONUS sites across three parameter groups. Click **New
+extraction** to build your own.
+
+The database (`db.sqlite3`) is not part of the repository, so a fresh clone
+starts with no extractions at all and `seed_demo` creates the only one. To get
+back to that state later, delete `db.sqlite3` and rerun `migrate` and
+`seed_demo`; that also discards anything under `datasets_store/`, which is
+where a wizard extraction keeps its downloads.
 
 ## How an extraction works
 
