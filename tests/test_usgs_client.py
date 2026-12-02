@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from water_coupling_atlas.usgs.client import (
     UsgsUnavailable,
     WaterDataClient,
     chunked,
+    chunked_by_length,
     site_id,
 )
 
@@ -226,3 +228,32 @@ def test_helpers():
         list(chunked(["a"], 0))
     assert site_id("01408500") == "USGS-01408500"
     assert site_id("USGS-01408500") == "USGS-01408500"
+
+
+def test_id_batches_fit_the_url_budget():
+    ids = [f"USGS-{i:015d}" for i in range(1000)]  # the longest ids USGS has
+    batches = list(chunked_by_length(ids, 6000))
+    assert [i for b in batches for i in b] == ids
+    for b in batches:
+        assert len(quote(",".join(b), safe="")) <= 6000
+    assert len(batches) == 4  # ~260 long ids per request
+    assert list(chunked_by_length([], 100)) == []
+
+
+def test_long_id_lists_are_split_across_requests_and_keep_geometry():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        wanted = request.url.params["id"].split(",")
+        seen.append(len(str(request.url)))
+        assert request.url.params["skipGeometry"] == "false"
+        body = "x,y,id\n" + "".join(f"-91.5,41.2,{i}\n" for i in wanted)
+        return httpx.Response(200, text=body)
+
+    ids = [f"USGS-{i:08d}" for i in range(1000)]
+    with WaterDataClient(transport=httpx.MockTransport(handler), sleep=lambda s: None) as c:
+        df = c.items_csv_by_ids("monitoring-locations", ids + ids[:5], geometry=True)
+    assert len(df) == 1000  # duplicates asked once
+    assert list(df.columns) == ["x", "y", "id"] and df["x"].iloc[0] == "-91.5"
+    assert len(seen) == 3
+    assert max(seen) < 8000  # USGS rejects longer URLs with HTTP 414
