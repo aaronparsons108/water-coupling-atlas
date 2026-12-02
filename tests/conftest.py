@@ -6,10 +6,12 @@ Each site exists to exercise one rule (see the comments). Window used by the tes
 
 from __future__ import annotations
 
+import hashlib
 import io
 from collections import Counter
 
 import httpx
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -105,6 +107,8 @@ class FakeWaterData:
         self.calls: Counter[str] = Counter()
         self.requests: list[httpx.Request] = []
         self.fail_with: int | None = None  # make every call return this status
+        # per collection: responses to give before normal service (e.g. one 429)
+        self.script: dict[str, list[httpx.Response]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -112,6 +116,8 @@ class FakeWaterData:
         self.calls[collection] += 1
         if self.fail_with:
             return httpx.Response(self.fail_with)
+        if self.script.get(collection):
+            return self.script[collection].pop(0)
         q = request.url.params
         if collection == "time-series-metadata":
             code = q["parameter_code"]
@@ -183,7 +189,51 @@ class FakeWaterData:
                 "altitude",
             ]
             return httpx.Response(200, text=_csv(rows, cols))
+        if collection == "daily":
+            return self._daily(q)
         return httpx.Response(404, json={"description": f"no fake for {collection}"})
+
+    # -- daily values: deterministic, nitrate follows each site's flow ------------------
+    @staticmethod
+    def _site_flow(site: str) -> pd.Series:
+        seed = int(hashlib.md5(site.encode()).hexdigest()[:8], 16)
+        days = pd.date_range("2000-01-01", "2026-12-31", freq="D")
+        rng = np.random.default_rng(seed)
+        season = 1 + 0.5 * np.sin(2 * np.pi * days.dayofyear / 365.25)
+        return pd.Series(20 * season * rng.lognormal(0, 0.5, len(days)), index=days)
+
+    def _daily(self, q) -> httpx.Response:
+        lo, hi = (pd.Timestamp(x) for x in q["time"].split("/"))
+        wanted = set(q["time_series_id"].split(","))
+        frames = []
+        for s in self.series:
+            if s[0] not in wanted or not s[4]:
+                continue
+            first = max(lo, pd.Timestamp(s[4][:10]))
+            last = min(hi, pd.Timestamp(s[5][:10]))
+            if first > last:
+                continue
+            flow = self._site_flow(s[1])[first:last]
+            if s[2] == "00060":
+                values = flow.to_numpy()
+            else:
+                rng = np.random.default_rng(len(flow) + int(s[2]))
+                values = 0.05 * flow.to_numpy() + rng.normal(0, 0.2, len(flow))
+            frames.append(
+                pd.DataFrame(
+                    {
+                        "time_series_id": s[0],
+                        "time": flow.index.strftime("%Y-%m-%d"),
+                        "value": np.round(values, 4),
+                        "approval_status": "Approved",
+                        "qualifier": "",
+                    }
+                )
+            )
+        cols = ["time_series_id", "time", "value", "approval_status", "qualifier"]
+        rows = pd.concat(frames) if frames else pd.DataFrame(columns=cols)
+        rows = rows.head(int(q.get("limit", "50000")))
+        return httpx.Response(200, text=rows[cols].to_csv(index=False))
 
 
 @pytest.fixture

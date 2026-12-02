@@ -28,6 +28,7 @@ Reasons: no_data, too_few_paired_days (fewer than 30 paired days), constant_seri
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
@@ -55,6 +56,10 @@ PAIR_METRICS = (
     "nmi_fd_h",
 )
 COLUMNS = ["period", "site_id", "metric", "response", "driver", "lag", "value", "n", "reason"]
+
+
+class Cancelled(Exception):
+    """The user stopped the build."""
 
 
 @dataclass(frozen=True)
@@ -240,11 +245,13 @@ def compute(
     settings: EngineSettings = EngineSettings(),
     workers: int | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancel: threading.Event | None = None,
 ) -> Results:
     """Every metric for every site, period, ordering and lag.
 
     ``workers``: processes to use (default: CPUs - 1, at most 8); 1 runs in this process.
     Results don't depend on the number of workers or the order sites finish in.
+    ``cancel``: when set, stops between sites and raises :class:`Cancelled`.
     """
     import time
 
@@ -257,18 +264,28 @@ def compute(
     workers = min(workers, max(1, len(frames)))
     args = (variables, periods, lags, window, settings, period_days)
     rows: list[tuple] = []
+    stopped = lambda: cancel is not None and cancel.is_set()  # noqa: E731
     if workers == 1:
         for i, (site, frame) in enumerate(frames):
+            if stopped():
+                raise Cancelled
             rows += site_rows(site, frame, *args)
             if progress:
                 progress(i + 1, len(frames))
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        pool = ProcessPoolExecutor(max_workers=workers)
+        try:
             futures = [pool.submit(site_rows, site, frame, *args) for site, frame in frames]
             for i, fut in enumerate(as_completed(futures)):
+                if stopped():
+                    raise Cancelled
                 rows += fut.result()
                 if progress:
                     progress(i + 1, len(frames))
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)  # don't wait for queued sites
+            raise
+        pool.shutdown(wait=True)
     table = pd.DataFrame(rows, columns=COLUMNS)
     table = table.sort_values(
         ["period", "site_id", "metric", "response", "driver", "lag"], kind="stable"

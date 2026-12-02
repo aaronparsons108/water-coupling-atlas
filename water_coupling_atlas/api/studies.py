@@ -1,0 +1,331 @@
+"""Studies: create from a template or from scratch, build, and read the results."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+import pandas as pd
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import PlainTextResponse
+
+from ..analysis.periods import BY_KEY, STANDARD
+from ..exports.tables import metadata_lines, period_label, site_table, to_csv
+from ..studies.model import Study, StudyIn
+from ..studies.store import StudyNotFound, StudyStore
+from ..studies.templates import templates
+from .common import columns
+
+router = APIRouter(prefix="/api", tags=["studies"])
+Mode = Literal["missing", "changes", "all"]
+BuildMode = Annotated[
+    Mode,
+    Query(
+        description="`missing`: download only what isn't cached. `changes`: also the values "
+        "USGS revised since. `all`: download everything again."
+    ),
+]
+
+
+def _store(request: Request) -> StudyStore:
+    return request.app.state.store
+
+
+def _summary(request: Request, study: Study) -> dict:
+    info = _store(request).build_info(study.id)
+    job = request.app.state.jobs.latest(study.id)
+    return {
+        "id": study.id,
+        "name": study.name,
+        "description": study.description,
+        "template": study.template,
+        "response": study.response,
+        "variables": [{"key": v.key, "label": v.label} for v in study.variables],
+        "start": study.start,
+        "end": study.end,
+        "updated": study.updated,
+        "built": (
+            {k: info[k] for k in ("build_id", "built_at", "sites", "window", "data_synced")}
+            if info
+            else None
+        ),
+        "stale": bool(info) and info["study_hash"] != study.definition_hash(),
+        "job": job.to_dict() if job else None,
+    }
+
+
+def _built(request: Request, study_id: str) -> tuple[Study, dict]:
+    study = _store(request).get(study_id)
+    info = _store(request).build_info(study_id)
+    if info is None:
+        raise HTTPException(409, f"{study.name!r} hasn't been built yet. Build it first.")
+    return study, info
+
+
+def _variable_keys(info: dict) -> list[str]:
+    return [v["key"] for v in info["variables"]]
+
+
+def _check_period(period: str) -> str:
+    if period not in BY_KEY:
+        raise HTTPException(422, f"Unknown period {period!r}; use one of {', '.join(BY_KEY)}.")
+    return period
+
+
+# -- definitions ----------------------------------------------------------------------------
+@router.get("/studies")
+def list_studies(request: Request) -> dict:
+    """Every study, newest first, with whether it's built and any build in progress."""
+    return {"studies": [_summary(request, s) for s in _store(request).list()]}
+
+
+@router.post("/studies", status_code=201)
+def create_study(body: StudyIn, request: Request) -> dict:
+    return _summary(request, _store(request).create(body))
+
+
+@router.get("/studies/templates")
+def list_templates() -> dict:
+    """Ready-made studies, to start from in one click."""
+    return {
+        "templates": [
+            {
+                "id": tid,
+                **{k: t[k] for k in ("title", "summary", "size")},
+                "study": t["study"].model_dump(mode="json"),
+            }
+            for tid, t in templates().items()
+        ]
+    }
+
+
+@router.post("/studies/templates/{template_id}", status_code=201)
+def create_from_template(template_id: str, request: Request) -> dict:
+    t = templates().get(template_id)
+    if t is None:
+        raise HTTPException(404, f"No template {template_id!r}.")
+    return _summary(request, _store(request).create(t["study"], template=template_id))
+
+
+@router.get("/studies/{study_id}")
+def get_study(study_id: str, request: Request) -> dict:
+    """The definition, the last build's provenance, and the latest job."""
+    study = _store(request).get(study_id)
+    return {
+        "study": study.model_dump(mode="json"),
+        **_summary(request, study),
+        "build": _store(request).build_info(study_id),
+    }
+
+
+@router.put("/studies/{study_id}")
+def update_study(study_id: str, body: StudyIn, request: Request) -> dict:
+    """Change the definition. Results stay until the next build, marked stale."""
+    return _summary(request, _store(request).update(study_id, body))
+
+
+@router.post("/studies/{study_id}/duplicate", status_code=201)
+def duplicate_study(study_id: str, request: Request) -> dict:
+    return _summary(request, _store(request).duplicate(study_id))
+
+
+@router.delete("/studies/{study_id}")
+def delete_study(study_id: str, request: Request) -> dict:
+    """Moves the study to data/studies/.trash/ (recoverable by moving it back)."""
+    target = _store(request).delete(study_id)
+    return {"deleted": study_id, "moved_to": str(target)}
+
+
+# -- building -------------------------------------------------------------------------------
+@router.get("/studies/{study_id}/plan")
+def plan_study(study_id: str, request: Request, mode: Mode = "missing") -> dict:
+    """What a build would take: sites, USGS requests, minutes. Downloads nothing (it may
+    read the day's series lists, a few requests the first time)."""
+    study = _store(request).get(study_id)
+    return request.app.state.jobs.builder.plan(study, mode)
+
+
+@router.post("/studies/{study_id}/build", status_code=202)
+def build_study(
+    study_id: str,
+    request: Request,
+    mode: BuildMode = "missing",
+) -> dict:
+    """Start building (or return the build already under way). Poll the job for progress."""
+    return request.app.state.jobs.submit(study_id, mode).to_dict()
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: str, request: Request) -> dict:
+    job = request.app.state.jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "No such build (builds are forgotten when the app restarts).")
+    return job.to_dict()
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_job(job_id: str, request: Request) -> dict:
+    job = request.app.state.jobs.cancel(job_id)
+    if job is None:
+        raise HTTPException(404, "No such build.")
+    return job.to_dict()
+
+
+# -- results --------------------------------------------------------------------------------
+@router.get("/studies/{study_id}/sites")
+def study_sites(study_id: str, request: Request) -> dict:
+    """The study's sites, column by column, with each variable's codes and record dates."""
+    _built(request, study_id)
+    return columns(_store(request).frame(study_id, "sites"))
+
+
+@router.get("/studies/{study_id}/results")
+def study_results(
+    study_id: str,
+    request: Request,
+    period: str = "full",
+    metric: Annotated[str | None, Query(description="Comma-separated, e.g. `median,nmi`.")] = None,
+    response: str | None = None,
+    driver: str | None = None,
+    lag: int | None = None,
+) -> dict:
+    """Result rows (long form), filtered. ``driver=""`` selects single-variable metrics."""
+    _built(request, study_id)
+    t = _store(request).frame(study_id, "results")
+    m = t["period"] == _check_period(period)
+    if metric:
+        m &= t["metric"].isin([s.strip() for s in metric.split(",")])
+    if response is not None:
+        m &= t["response"] == response
+    if driver is not None:
+        m &= t["driver"] == driver
+    if lag is not None:
+        m &= t["lag"] == lag
+    return columns(t[m].drop(columns="period"))
+
+
+@router.get("/studies/{study_id}/table")
+def study_table(
+    study_id: str,
+    request: Request,
+    period: str = "full",
+    response: str | None = None,
+    lag: int = 0,
+) -> dict:
+    """One row per site: location, each variable's median and days, and each driver's MI
+    and normalized MI for ``response`` (the study's own by default)."""
+    study, info = _built(request, study_id)
+    table = _table(request, study, info, _check_period(period), response, lag)
+    return {"period": period, "response": response or study.response, **columns(table)}
+
+
+def _table(request, study, info, period, response, lag) -> pd.DataFrame:
+    keys = _variable_keys(info)
+    response = response or study.response
+    if response not in keys:
+        raise HTTPException(422, f"{response!r} is not a variable of this study.")
+    if lag not in info["lags"]:
+        raise HTTPException(422, f"This study was built with lags {info['lags']}.")
+    store = _store(request)
+    return site_table(
+        store.frame(study.id, "sites"),
+        store.frame(study.id, "results"),
+        period=period,
+        response=response,
+        variables=keys,
+        lag=lag,
+    )
+
+
+@router.get("/studies/{study_id}/quality")
+def study_quality(study_id: str, request: Request) -> dict:
+    """Per site and variable: values in, kept, flagged (kept), and dropped by each rule."""
+    _built(request, study_id)
+    return columns(_store(request).frame(study_id, "quality"))
+
+
+@router.get("/studies/{study_id}/sites/{site_id}/daily")
+def site_daily(study_id: str, site_id: str, request: Request) -> dict:
+    """One site's daily values, one column per variable (for the site's time series)."""
+    _built(request, study_id)
+    d = _store(request).frame(study_id, "daily")
+    d = d[d["site_id"] == site_id]
+    if d.empty:
+        raise HTTPException(404, f"No daily values for {site_id} in this study.")
+    wide = d.pivot_table(index="time", columns="variable", values="value", observed=True)
+    wide = wide.reset_index().rename(columns={"time": "date"})
+    return {"site_id": site_id, **columns(wide)}
+
+
+# -- exports --------------------------------------------------------------------------------
+def _csv(text: str, filename: str) -> Response:
+    return PlainTextResponse(
+        text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _file_stem(study: Study) -> str:
+    return study.id.rsplit("-", 1)[0]
+
+
+@router.get("/studies/{study_id}/export/table.csv")
+def export_table(
+    study_id: str,
+    request: Request,
+    period: str = "full",
+    response: str | None = None,
+    lag: int = 0,
+) -> Response:
+    """The per-site table as CSV, with how it was made written on top."""
+    study, info = _built(request, study_id)
+    table = _table(request, study, info, _check_period(period), response, lag)
+    lines = metadata_lines(
+        study.model_dump(mode="json"),
+        info,
+        period=period_label(period),
+        **{"table response": response or study.response, "lag (days)": str(lag)},
+    )
+    return _csv(to_csv(table, lines), f"{_file_stem(study)}_{period}_table.csv")
+
+
+@router.get("/studies/{study_id}/export/daily.csv")
+def export_daily(study_id: str, request: Request, site: str | None = None) -> Response:
+    """Daily values as CSV (one site, or every site), one column per variable."""
+    study, info = _built(request, study_id)
+    d = _store(request).frame(study_id, "daily")
+    if site:
+        d = d[d["site_id"] == site]
+    wide = (
+        d.pivot_table(index=["site_id", "time"], columns="variable", values="value", observed=True)
+        .reset_index()
+        .rename(columns={"time": "date"})
+    )
+    lines = metadata_lines(
+        study.model_dump(mode="json"), info, contents="daily values after the study's rules"
+    )
+    name = f"{_file_stem(study)}_daily{'_' + site if site else ''}.csv"
+    return _csv(to_csv(wide, lines), name)
+
+
+@router.get("/studies/{study_id}/export/quality.csv")
+def export_quality(study_id: str, request: Request) -> Response:
+    study, info = _built(request, study_id)
+    lines = metadata_lines(
+        study.model_dump(mode="json"),
+        info,
+        contents="per site and variable: values kept, flagged and dropped by each rule",
+    )
+    return _csv(
+        to_csv(_store(request).frame(study_id, "quality"), lines),
+        f"{_file_stem(study)}_quality.csv",
+    )
+
+
+@router.get("/periods")
+def periods() -> dict:
+    """The 17 standard periods, in display order."""
+    return {"periods": [p.to_dict() for p in STANDARD]}
+
+
+__all__ = ["router", "StudyNotFound"]

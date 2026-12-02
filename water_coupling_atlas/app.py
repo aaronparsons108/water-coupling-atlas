@@ -17,9 +17,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .api import discover, parameters, variables
+from .api import discover, parameters, studies, variables
+from .data.cache import DailyCache
 from .settings import Settings
 from .settings import settings as default_settings
+from .studies.jobs import Builder, JobManager
+from .studies.store import StudyNotFound, StudyStore
 from .usgs.client import RateLimited, UsgsError, UsgsUnavailable, WaterDataClient
 from .usgs.locations import LocationStore
 from .usgs.series import SeriesCatalog
@@ -36,6 +39,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
+        app.state.jobs.shutdown()
         client.close()
 
     app = FastAPI(
@@ -50,6 +54,18 @@ def create_app(
     app.state.usgs = client
     app.state.series = SeriesCatalog(client, cache / "series-metadata")
     app.state.locations = LocationStore(client, cache / "locations.parquet")
+    app.state.daily = DailyCache(cache / "daily")
+    app.state.store = StudyStore(settings.data_dir / "studies")
+    app.state.jobs = JobManager(
+        Builder(
+            app.state.store,
+            app.state.series,
+            app.state.locations,
+            app.state.daily,
+            client,
+            workers=settings.build_workers,
+        )
+    )
     app.add_middleware(GZipMiddleware, minimum_size=2048)
 
     @app.exception_handler(RateLimited)
@@ -63,6 +79,10 @@ def create_app(
     @app.exception_handler(UsgsUnavailable)
     def unavailable(request: Request, exc: UsgsUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(StudyNotFound)
+    def study_not_found(request: Request, exc: StudyNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": f"No study {exc.args[0]!r}."})
 
     @app.exception_handler(UsgsError)  # includes PageFull
     def usgs_error(request: Request, exc: UsgsError) -> JSONResponse:
@@ -81,6 +101,7 @@ def create_app(
     app.include_router(parameters.router)
     app.include_router(discover.router)
     app.include_router(variables.router)
+    app.include_router(studies.router)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
 
     @app.get("/", include_in_schema=False)

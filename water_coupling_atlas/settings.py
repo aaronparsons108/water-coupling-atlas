@@ -54,6 +54,12 @@ class Settings:
     # raises the USGS limit to 1,000 requests per hour; without one the hourly limit per
     # network is lower (USGS doesn't publish it; we were stopped after ~140 in Dec 2026).
     usgs_api_key: str | None = field(default_factory=lambda: os.environ.get("USGS_API_KEY") or None)
+    # Processes used to analyse a study (default: CPUs - 1, at most 8).
+    build_workers: int | None = field(
+        default_factory=lambda: (
+            int(os.environ["ATLAS_WORKERS"]) if os.environ.get("ATLAS_WORKERS") else None
+        )
+    )
 
     @property
     def static_dir(self) -> Path:

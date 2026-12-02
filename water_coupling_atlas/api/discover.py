@@ -3,68 +3,18 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
 
-import numpy as np
 import pandas as pd
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
+from ..schemas import AreaIn, SiteGroup, VariableIn, check_variables
 from ..usgs import discovery as disc
-from ..usgs.regions import HUC2_NAMES, POSTAL_TO_NAME
+from .common import column
 
 router = APIRouter(prefix="/api/discover", tags=["discovery"])
 
-# Must match usgs.locations.SITE_GROUPS (a test checks).
-SiteGroup = Literal["stream", "lake", "estuary", "spring", "well", "other"]
-
-
-class VariableIn(BaseModel):
-    key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,31}$", examples=["nitrate"])
-    label: str = Field(min_length=1, max_length=80, examples=["Nitrate + nitrite"])
-    codes: list[str] = Field(min_length=1, max_length=20, examples=[["99133", "00631"]])
-
-    @field_validator("codes")
-    @classmethod
-    def _codes(cls, codes: list[str]) -> list[str]:
-        out = []
-        for c in codes:
-            c = str(c).strip()
-            if not c.isdigit() or len(c) > 5:
-                raise ValueError(f"{c!r} is not a USGS parameter code (up to 5 digits)")
-            if c.zfill(5) not in out:
-                out.append(c.zfill(5))
-        return out
-
-
-class AreaIn(BaseModel):
-    scope: Literal["conus", "all"] = Field(
-        "conus",
-        description=(
-            "`conus`: lower 48 states + DC. `all`: every site, also Alaska, Hawaii, "
-            "territories and border sites in Canada."
-        ),
-    )
-    states: list[str] = Field([], description="Postal codes, e.g. `IA`. Empty: any state.")
-    huc2: list[str] = Field([], description="Two-digit HUC regions, e.g. `07`. Empty: any.")
-
-    @field_validator("states")
-    @classmethod
-    def _states(cls, states: list[str]) -> list[str]:
-        states = [s.strip().upper() for s in states]
-        unknown = [s for s in states if s not in POSTAL_TO_NAME]
-        if unknown:
-            raise ValueError(f"unknown state code(s): {', '.join(unknown)}")
-        return sorted(set(states))
-
-    @field_validator("huc2")
-    @classmethod
-    def _huc2(cls, regions: list[str]) -> list[str]:
-        regions = [str(r).strip().zfill(2) for r in regions]
-        unknown = [r for r in regions if r not in HUC2_NAMES]
-        if unknown:
-            raise ValueError(f"unknown HUC-2 region(s): {', '.join(unknown)}")
-        return sorted(set(regions))
+__all__ = ["AreaIn", "SiteGroup", "VariableIn", "router"]
 
 
 class DiscoverIn(BaseModel):
@@ -90,15 +40,7 @@ class DiscoverIn(BaseModel):
     def _check(self) -> DiscoverIn:
         if self.start and self.end and self.start > self.end:
             raise ValueError("start must be on or before end")
-        keys = [v.key for v in self.variables]
-        if len(set(keys)) != len(keys):
-            raise ValueError("each variable needs its own key")
-        seen: dict[str, str] = {}
-        for v in self.variables:
-            for c in v.codes:
-                if c in seen:
-                    raise ValueError(f"code {c} is in both {seen[c]!r} and {v.key!r}")
-                seen[c] = v.key
+        check_variables(self.variables)
         return self
 
     def to_query(self) -> disc.DiscoveryQuery:
@@ -115,17 +57,6 @@ class DiscoverIn(BaseModel):
         )
 
 
-def _column(values: pd.Series) -> list:
-    """A column as JSON-ready values: NaN/NaT -> null, dates -> YYYY-MM-DD, floats rounded."""
-    if pd.api.types.is_datetime64_any_dtype(values):
-        return [None if pd.isna(v) else v.strftime("%Y-%m-%d") for v in values]
-    if pd.api.types.is_float_dtype(values):
-        return [None if np.isnan(v) else round(float(v), 5) for v in values]
-    if pd.api.types.is_integer_dtype(values):
-        return [int(v) for v in values]
-    return [None if pd.isna(v) else v for v in values]
-
-
 def result_json(result: disc.DiscoveryResult, *, include_sites: bool = True) -> dict:
     out: dict = {
         "count": result.count,
@@ -138,15 +69,15 @@ def result_json(result: disc.DiscoveryResult, *, include_sites: bool = True) -> 
     }
     if include_sites:
         sites = result.sites
-        columns = {col: _column(sites[col]) for col in sites.columns}
+        columns = {col: column(sites[col]) for col in sites.columns}
         per_var = {}
         for key, table in result.site_variables.items():
             t = table.reindex(sites["site_id"])
             per_var[key] = {
-                "codes": _column(t["codes"]),
+                "codes": column(t["codes"]),
                 "series": [0 if pd.isna(v) else int(v) for v in t["series"]],
-                "first": _column(t["first"]),
-                "last": _column(t["last"]),
+                "first": column(t["first"]),
+                "last": column(t["last"]),
             }
         out["sites"] = {**columns, "variables": per_var}
     return out

@@ -1,0 +1,289 @@
+"""Studies end to end against the fake USGS (conftest.py): define, build, read, export."""
+
+from __future__ import annotations
+
+import io
+import time
+from datetime import date
+
+import httpx
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from water_coupling_atlas.app import create_app
+from water_coupling_atlas.settings import Settings
+from water_coupling_atlas.studies.jobs import Builder, BuildError, Job
+from water_coupling_atlas.studies.model import StudyIn
+from water_coupling_atlas.studies.store import StudyNotFound, StudyStore
+from water_coupling_atlas.usgs.client import WaterDataClient
+
+STUDY = {
+    "name": "Nitrate and flow, 2010-2011",
+    "variables": [
+        {"key": "nitrate", "label": "Nitrate + nitrite", "codes": ["99133", "00631"]},
+        {"key": "streamflow", "label": "Streamflow", "codes": ["00060"]},
+    ],
+    "response": "nitrate",
+    "start": "2010-01-01",
+    "end": "2011-12-31",
+}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def app(tmp_path, fake_usgs, clock):
+    client = WaterDataClient(
+        transport=httpx.MockTransport(fake_usgs), sleep=lambda s: None, clock=clock
+    )
+    app = create_app(
+        Settings(data_dir=tmp_path, usgs_api_key=None, build_workers=1), usgs_client=client
+    )
+    app.state.locations._bundled_path = None  # locations from the fake API
+    return app
+
+
+@pytest.fixture
+def api(app):
+    with TestClient(app) as tc:
+        yield tc
+
+
+def wait_for(api, job_id: str, timeout: float = 120) -> dict:
+    end = time.time() + timeout
+    while time.time() < end:
+        job = api.get(f"/api/jobs/{job_id}").json()
+        if job["state"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.1)
+    raise AssertionError(f"build still {job['state']} after {timeout} s: {job}")
+
+
+# -- the definition --------------------------------------------------------------------------
+def test_a_study_needs_its_response_among_its_variables():
+    with pytest.raises(ValidationError, match="not one of the variables"):
+        StudyIn(**{**STUDY, "response": "oxygen"})
+    with pytest.raises(ValidationError, match="within a year"):
+        StudyIn(**{**STUDY, "lags": [400]})
+    with pytest.raises(ValidationError, match="start must be on or before end"):
+        StudyIn(**{**STUDY, "start": "2012-01-01"})
+    s = StudyIn(**{**STUDY, "lags": [7, 1, 7]})
+    assert s.lags == [0, 1, 7] and s.drivers == ["streamflow"]
+
+
+def test_the_definition_hash_ignores_the_name_but_not_the_rules():
+    a = StudyIn(**STUDY)
+    assert a.definition_hash() == StudyIn(**{**STUDY, "name": "Renamed"}).definition_hash()
+    other = StudyIn(**{**STUDY, "rules": {"censored": "drop"}})
+    assert a.definition_hash() != other.definition_hash()
+
+
+def test_the_store_keeps_ids_safe_and_deletes_into_the_trash(tmp_path):
+    store = StudyStore(tmp_path)
+    s = store.create(StudyIn(**STUDY))
+    assert s.id.startswith("nitrate-and-flow-2010-2011-")
+    with pytest.raises(StudyNotFound):
+        store.get("../../etc")
+    copy = store.duplicate(s.id)
+    assert copy.name.endswith("(copy)") and copy.id != s.id
+    moved = store.delete(s.id)
+    assert moved.parent.name == ".trash" and (moved / "study.json").exists()
+    assert [x.id for x in store.list()] == [copy.id]
+
+
+# -- building through the API ---------------------------------------------------------------
+def test_build_a_study_and_read_its_results(api, fake_usgs):
+    created = api.post("/api/studies", json=STUDY)
+    assert created.status_code == 201
+    sid = created.json()["id"]
+    assert created.json()["built"] is None
+
+    plan = api.get(f"/api/studies/{sid}/plan").json()
+    # In 2010-2011: A, D, F and I measure both (B's flow only starts in 2015).
+    assert plan["sites"] == 4 and plan["requests"] >= 1
+    assert plan["units"]["nitrate"]["target"] == "mg/L as N"
+
+    job = api.post(f"/api/studies/{sid}/build").json()
+    assert job["state"] in ("queued", "running")
+    job = wait_for(api, job["id"])
+    assert job["state"] == "done", job
+    assert job["step"] == "save" and job["summary"]["sites"] == 4
+
+    study = api.get(f"/api/studies/{sid}").json()
+    assert study["built"]["sites"] == 4 and study["stale"] is False
+    build = study["build"]
+    assert build["window"] == ["2010-01-01", "2011-12-31"]
+    assert build["variables"][0]["unit"] == "mg/L as N"
+    assert build["usgs_requests"] >= 1 and build["results_rows"] > 0
+
+    table = api.get(f"/api/studies/{sid}/table", params={"period": "full"}).json()
+    assert sorted(table["site_number"]) == ["01000001", "01000006", "01000009", "295308085143700"]
+    i = table["site_id"].index("USGS-01000001")
+    assert table["days_streamflow"][i] == 730
+    assert table["nmi_streamflow"][i] > 0.1  # the fake's nitrate follows its flow
+    assert table["reason_streamflow"][i] is None
+
+    summer = api.get(
+        f"/api/studies/{sid}/results",
+        params={"period": "summer", "metric": "nmi,mi", "driver": "streamflow"},
+    )
+    body = summer.json()
+    assert set(body["metric"]) == {"nmi", "mi"} and len(body["value"]) == 8  # 4 sites x 2
+
+    swapped = api.get(f"/api/studies/{sid}/table", params={"response": "streamflow"}).json()
+    assert "nmi_nitrate" in swapped and "nmi_streamflow" not in swapped
+
+    daily = api.get(f"/api/studies/{sid}/sites/USGS-01000001/daily").json()
+    assert len(daily["date"]) == 730 and len(daily["nitrate"]) == 730
+
+    quality = api.get(f"/api/studies/{sid}/quality").json()
+    assert set(quality["variable"]) == {"nitrate", "streamflow"}
+
+    sites = api.get(f"/api/studies/{sid}/sites").json()
+    assert "nitrate__codes" in sites and len(sites["site_id"]) == 4
+
+    # Building again downloads nothing.
+    before = sum(fake_usgs.calls.values())
+    again = wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])
+    assert again["state"] == "done"
+    assert fake_usgs.calls["daily"] == sum(1 for r in fake_usgs.requests if "daily" in str(r.url))
+    assert sum(fake_usgs.calls.values()) == before  # series lists and daily values all cached
+
+
+def test_exports_carry_their_provenance(api):
+    sid = api.post("/api/studies", json=STUDY).json()["id"]
+    assert wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])["state"] == "done"
+    r = api.get(f"/api/studies/{sid}/export/table.csv", params={"period": "winter"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert (
+        'filename="nitrate-and-flow-2010-2011_winter_table.csv"' in r.headers["content-disposition"]
+    )
+    text = r.text
+    assert text.startswith("# Water Coupling Atlas")
+    for needle in (
+        "period: Winter (Dec-Feb)",
+        "variable nitrate: Nitrate + nitrite in mg/L as N",
+        "rules: statistic=00003",
+        "normalized MI: U(response|driver)",
+        "USGS data retrieved:",
+    ):
+        assert needle in text, needle
+    table = pd.read_csv(io.StringIO(text), comment="#", dtype={"site_number": str})
+    assert len(table) == 4 and "nmi_streamflow" in table.columns
+    daily = api.get(f"/api/studies/{sid}/export/daily.csv", params={"site": "USGS-01000001"})
+    assert len(pd.read_csv(io.StringIO(daily.text), comment="#")) == 730
+    assert api.get(f"/api/studies/{sid}/export/quality.csv").status_code == 200
+
+
+def test_editing_a_built_study_marks_it_stale(api):
+    sid = api.post("/api/studies", json=STUDY).json()["id"]
+    wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])
+    changed = api.put(f"/api/studies/{sid}", json={**STUDY, "rules": {"censored": "drop"}})
+    assert changed.json()["stale"] is True
+    renamed = api.put(f"/api/studies/{sid}", json={**STUDY, "name": "New name"})
+    assert renamed.json()["stale"] is False  # a name doesn't change the numbers
+
+
+def test_results_before_building_say_so(api):
+    sid = api.post("/api/studies", json=STUDY).json()["id"]
+    r = api.get(f"/api/studies/{sid}/table")
+    assert r.status_code == 409 and "hasn't been built" in r.json()["detail"]
+    assert api.get("/api/studies/nope-0000").status_code == 404
+    assert api.get(f"/api/studies/{sid}/results", params={"period": "autumn"}).status_code in (
+        409,
+        422,
+    )
+
+
+def test_a_study_nothing_can_satisfy_fails_in_plain_words(api):
+    body = {
+        **STUDY,
+        "variables": [
+            STUDY["variables"][0],
+            {"key": "p", "label": "Phosphorus", "codes": ["00665"]},
+        ],
+    }
+    sid = api.post("/api/studies", json=body).json()["id"]
+    job = wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])
+    assert job["state"] == "failed"
+    assert (
+        "No site measures" in job["error"] and "Phosphorus is the limiting variable" in job["error"]
+    )
+
+
+def test_templates(api):
+    listed = api.get("/api/studies/templates").json()["templates"]
+    assert [t["id"] for t in listed] == [
+        "published-nitrate-streamflow",
+        "published-nitrate-streamflow-oxygen",
+        "temperature-oxygen",
+    ]
+    published = listed[0]["study"]
+    assert published["start"] == "2008-01-01" and published["end"] == "2026-02-26"
+    assert published["rules"]["min_paired_days_seasons_months"] == 15
+    assert len(published["area"]["states"]) == 48
+    made = api.post("/api/studies/templates/temperature-oxygen").json()
+    assert made["template"] == "temperature-oxygen" and made["response"] == "dissolved_oxygen"
+    assert api.post("/api/studies/templates/nope").status_code == 404
+
+
+def test_periods_endpoint(api):
+    assert [p["key"] for p in api.get("/api/periods").json()["periods"]][:2] == ["full", "spring"]
+
+
+# -- the builder directly: cancel and rate limits ------------------------------------------
+def builder_for(app, **kw) -> Builder:
+    b = app.state.jobs.builder
+    return Builder(b.store, b.series, b.locations, b.cache, b.client, workers=1, **kw)
+
+
+def test_cancelling_keeps_the_study_unbuilt(app):
+    study = app.state.store.create(StudyIn(**STUDY))
+    job = Job(id="j1", study_id=study.id, mode="missing")
+    job.cancel.set()
+    from water_coupling_atlas.analysis.engine import Cancelled
+
+    with pytest.raises(Cancelled):
+        builder_for(app).run(job)
+    assert app.state.store.build_info(study.id) is None
+
+
+def test_a_rate_limit_pauses_then_resumes(app, fake_usgs, clock):
+    study = app.state.store.create(StudyIn(**STUDY))
+    fake_usgs.script["daily"] = [httpx.Response(429, headers={"retry-after": "120"})]
+    waits = []
+
+    def wait(event, seconds):
+        waits.append(seconds)
+        clock.t += seconds  # time passes, the lockout ends
+        return False
+
+    job = Job(id="j2", study_id=study.id, mode="missing")
+    builder_for(app, wait=wait).run(job)
+    assert waits and waits[0] >= 120
+    assert app.state.store.build_info(study.id)["rate_limit_pauses"] == 1
+
+
+def test_build_errors_are_plain(app):
+    body = StudyIn(**{**STUDY, "start": "1990-01-01", "end": "1990-12-31"})
+    study = app.state.store.create(body)
+    with pytest.raises(BuildError, match="No site measures"):
+        builder_for(app).run(Job(id="j3", study_id=study.id, mode="missing"))
+
+
+def test_study_window_defaults_to_today():
+    s = StudyIn(**{**STUDY, "end": None})
+    assert s.window(date(2026, 12, 2))[1] == date(2026, 12, 2)
