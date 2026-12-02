@@ -1,0 +1,4 @@
+# Everything in requirements.txt, plus the test and lint tools.
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.6

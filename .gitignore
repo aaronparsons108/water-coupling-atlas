@@ -3,36 +3,25 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
-.ipynb_checkpoints/
+.ruff_cache/
+build/
+dist/
 
-# Virtual envs
+# Virtual environments
 .venv/
 venv/
 env/
 
-# Django
-db.sqlite3
-db.sqlite3-journal
+# Local settings and secrets (USGS API key lives here)
+.env
 
-# Generated caches (parameter-code catalog).
-.cache/
+# Runtime data: the shared USGS series cache and your studies
+data/
 
-# Per-dataset downloads + daily tables (user data; recreate via the wizard)
-datasets_store/
-
-# Raw research1 data must never be committed here (436 MB). If a copy is ever
-# placed inside this repo, keep it out of git:
-sitedata/
-pmcodesites/
-
-# Editor / tooling / OS
+# Editors, tools, OS
+.vscode/
+.idea/
+.claude/
 .DS_Store
 Thumbs.db
-.vscode/
-.claude/
-
-# Plotly/kaleido scratch
-*.png.tmp
-
-# Cached US-states basemap (downloaded at first research-figure render)
-explorer/core/research/_us_states_conus.gpkg
+desktop.ini

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water Coupling Atlas</title>
+  <meta name="description" content="How strongly water variables move together, at every USGS site. Mapped by season and region, without code.">
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <script>
+    // Apply a saved theme before the first paint so the page never flashes.
+    try { const t = localStorage.getItem("water-coupling-atlas-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="app-header">
+    <div class="container">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 3c-4.6 6.2-9 11.4-9 16.2A9 9 0 0 0 25 19.2C25 14.4 20.6 9.2 16 3z" fill="var(--accent)"/>
+          <path d="M10.2 20.3c1.9-1.4 3.8-1.4 5.8 0s3.9 1.4 5.8 0" fill="none" stroke="var(--accent-ink)" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        Water Coupling Atlas
+      </a>
+      <span class="spacer"></span>
+      <a class="btn ghost" href="/api/docs">API</a>
+      <button class="btn icon ghost" id="theme-toggle" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="container stack">
+    <section class="hero">
+      <span class="eyebrow">Version 2 &middot; being rebuilt</span>
+      <h1>See how water variables relate, at every USGS site at once.</h1>
+      <p class="lead">
+        Pick what you want to explain, like nitrate or dissolved oxygen, and what might
+        explain it, like streamflow or water temperature. Water Coupling Atlas finds every USGS monitoring site
+        that measures them, downloads the daily data, and shows how strongly they are
+        linked, by season and by region. No code.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/aaronparsons108/USGS-water-explorer#readme">Read the plan</a>
+        <a class="btn" href="/api/docs">Browse the API</a>
+      </div>
+    </section>
+
+    <section aria-labelledby="how">
+      <h2 id="how">How it will work</h2>
+      <div class="grid-3">
+        <article class="card">
+          <div class="step-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </div>
+          <h3>1. Choose variables</h3>
+          <p class="muted">Search USGS parameter codes by name or number. Group several codes into one
+            variable; units are converted for you, and shown before anything downloads.</p>
+        </article>
+        <article class="card">
+          <div class="step-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
+            </svg>
+          </div>
+          <h3>2. See sites live</h3>
+          <p class="muted">The map and site count update as you choose, in seconds, so you know which
+            sites qualify before you download a thing.</p>
+        </article>
+        <article class="card">
+          <div class="step-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 19V5"/><path d="M4 19h16"/><circle cx="9" cy="13" r="1.6"/><circle cx="13" cy="9" r="1.6"/><circle cx="17" cy="11" r="1.6"/>
+            </svg>
+          </div>
+          <h3>3. Explore relationships</h3>
+          <p class="muted">Maps, scatter plots, box plots and tables of medians and mutual information,
+            for any season, month or region, with research-ready figures to export.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="why">
+      <h2 id="why">Why another USGS tool</h2>
+      <div class="card table-wrap">
+        <table class="compare">
+          <thead>
+            <tr><th></th><th>USGS site pages and dashboards</th><th>Water Coupling Atlas</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Scope</th><td>One site at a time</td><td>Every site that measures your variables</td></tr>
+            <tr><th scope="row">Variables</th><td>What one site records</td><td>Any parameter codes, grouped into variables</td></tr>
+            <tr><th scope="row">Analysis</th><td>Time series</td><td>Medians, mutual information and bias-corrected normalized MI, by period and region</td></tr>
+            <tr><th scope="row">Output</th><td>Charts</td><td>Maps, scatter and box plots, tables, CSV with full provenance</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="status">
+      <h2 id="status">This installation</h2>
+      <div class="card">
+        <p><span id="server-status" class="pill">Checking&hellip;</span></p>
+        <dl class="kv">
+          <dt>Version</dt><dd id="server-version">&ndash;</dd>
+          <dt>USGS API key</dt><dd id="api-key-status">&ndash;</dd>
+          <dt>Data source</dt><dd><a href="https://api.waterdata.usgs.gov/docs/">USGS Water Data API</a></dd>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container">
+      <span>Data from the U.S. Geological Survey. Not affiliated with or endorsed by USGS.</span>
+      <span>MIT License &middot; <a href="https://github.com/aaronparsons108/USGS-water-explorer">Source</a></span>
+    </div>
+  </footer>
+
+  <script type="module" src="/static/js/home.js"></script>
+</body>
+</html>
