@@ -1,0 +1,8 @@
+{
+  "built_at": "2026-12-02T03:22:09+00:00",
+  "source": "https://api.waterdata.usgs.gov/ogcapi/v1 (collections parameter-codes, time-series-metadata)",
+  "codes": 19696,
+  "codes_with_daily_data": 260,
+  "active_window_days": 730,
+  "requests": 4
+}

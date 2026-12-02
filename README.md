@@ -8,7 +8,7 @@ Pick what you want to explain and what might explain it: nitrate and streamflow,
 
 It grew out of research with Dr. Peishi Jiang (University of Alabama, Civil, Construction and Environmental Engineering) on the coupling of streamflow and nitrate across the conterminous US. There, every map and scatter plot took its own Python script. Water Coupling Atlas turns that workflow into a few clicks, and is checked against the published results.
 
-> **Status: version 2 is being rebuilt** (and renamed from *USGS Water Explorer*). The first version (a Django app) is preserved at the git tag `v1-django`. Version 2 runs on the modern [USGS Water Data API](https://api.waterdata.usgs.gov/docs/), because the legacy WaterServices that v1 used shuts down on 22 February 2027. Right now the server starts and serves its home page; the analysis arrives over the next commits.
+> **Status: version 2 is being rebuilt** (and renamed from *USGS Water Explorer*). The first version (a Django app) is preserved at the git tag `v1-django`. Version 2 runs on the modern [USGS Water Data API](https://api.waterdata.usgs.gov/docs/), because the legacy WaterServices that v1 used shuts down on 22 February 2027. So far: the server, the USGS data client, and parameter-code search (try <http://127.0.0.1:8765/api/parameters?q=nitrate>). Site discovery, downloads and the analysis arrive over the next commits.
 
 ## What it does
 - **Any variables.** Search USGS parameter codes by name or number, and group several codes into one variable (for example six nitrate + nitrite codes, with loads converted to mg/L as N).
@@ -57,8 +57,11 @@ export USGS_API_KEY="your-key"
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .venv\Scripts\python.exe -m pytest
 .venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m ruff format .
 .venv\Scripts\python.exe -m water_coupling_atlas --reload
 ```
+
+The parameter-code catalog in `water_coupling_atlas/resources/` is a snapshot of the USGS catalog. Refresh it with `.venv\Scripts\python.exe scripts\build_catalog.py` (about four requests).
 
 ## License and data
 MIT, see [LICENSE](LICENSE). Data comes from the U.S. Geological Survey's Water Data API. This project is not affiliated with or endorsed by USGS.

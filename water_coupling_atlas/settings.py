@@ -22,9 +22,7 @@ def _env_path(name: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     # Where the shared USGS series cache and saved studies live. Gitignored.
-    data_dir: Path = field(
-        default_factory=lambda: _env_path("ATLAS_DATA_DIR", REPO_DIR / "data")
-    )
+    data_dir: Path = field(default_factory=lambda: _env_path("ATLAS_DATA_DIR", REPO_DIR / "data"))
     host: str = field(default_factory=lambda: os.environ.get("ATLAS_HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: int(os.environ.get("ATLAS_PORT", "8765")))
     # Optional. A free key from https://api.waterdata.usgs.gov/signup/ raises the

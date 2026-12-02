@@ -15,6 +15,9 @@ dependencies = [
     "fastapi>=0.165,<1",
     "uvicorn[standard]>=0.55,<1",
     "httpx>=0.29,<1",
+    "numpy>=2.4,<3",
+    "pandas>=3.0,<4",
+    "pyarrow>=24,<27",
 ]
 
 [project.optional-dependencies]
@@ -27,7 +30,7 @@ Repository = "https://github.com/aaronparsons108/water-coupling-atlas"
 packages = ["water_coupling_atlas"]
 
 [tool.setuptools.package-data]
-water_coupling_atlas = ["static/**/*"]
+water_coupling_atlas = ["static/**/*", "resources/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
