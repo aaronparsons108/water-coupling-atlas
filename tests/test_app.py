@@ -1,4 +1,6 @@
+import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -49,6 +51,30 @@ def test_every_asset_the_home_page_references_exists():
     assert parser.paths, "home page references no static assets"
     for path in parser.paths:
         assert client.get(path).status_code == 200, path
+
+
+STATIC = Path(__file__).resolve().parents[1] / "water_coupling_atlas" / "static"
+
+
+def test_every_file_the_scripts_load_exists():
+    # Module imports ("./api.js") and absolute paths ("/static/vendor/...") in the scripts.
+    for js in (STATIC / "js").glob("*.js"):
+        text = js.read_text(encoding="utf-8")
+        for name in re.findall(r'from "\./([\w-]+\.js)"', text):
+            assert (STATIC / "js" / name).is_file(), f"{js.name} imports {name}"
+        for path in re.findall(r'"(/static/[^"?#]+)"', text):
+            if path.endswith("/"):  # Plotly's topojson folder: it adds usa_50m.json
+                path += "usa_50m.json"
+            assert client.get(path).status_code == 200, f"{js.name} loads {path}"
+
+
+def test_app_files_are_revalidated_so_updates_show_at_once():
+    for path in ("/", "/static/js/app.js", "/static/css/app.css"):
+        r = client.get(path)
+        assert r.headers["cache-control"] == "no-cache", path
+    first = client.get("/static/js/app.js")
+    again = client.get("/static/js/app.js", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
 
 
 def test_api_docs_are_available():

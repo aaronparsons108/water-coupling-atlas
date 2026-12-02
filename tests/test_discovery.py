@@ -39,7 +39,7 @@ def test_default_rules(series_catalog, location_store):
     assert ids(r) == {"A", "B", "D", "F", "I"}
     assert r.count == 5
     assert r.notes[0] == (
-        "5 sites measure Nitrate + nitrite and Streamflow between 2008-01-01 and 2026-02-26."
+        "5 sites measure nitrate + nitrite and streamflow between 2008-01-01 and 2026-02-26."
     )
 
 
@@ -239,6 +239,13 @@ def test_the_bundled_snapshot_is_used_before_the_api(tmp_path, usgs_client, fake
 
 
 # -- small pieces ---------------------------------------------------------------------------
+def test_labels_inside_sentences():
+    from water_coupling_atlas.usgs.discovery import in_sentence
+
+    assert in_sentence("Nitrate + nitrite") == "nitrate + nitrite"
+    assert in_sentence("pH") == "pH" and in_sentence("DO") == "DO"
+
+
 def test_intervals():
     assert union([(5, 9), (1, 3), (4, 4), (12, 15)]) == [(1, 9), (12, 15)]
     assert intersect([(1, 9), (12, 15)], [(3, 13)]) == [(3, 9), (12, 13)]

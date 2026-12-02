@@ -163,6 +163,12 @@ def test_build_a_study_and_read_its_results(api, fake_usgs):
     assert sum(fake_usgs.calls.values()) == before  # series lists and daily values all cached
 
 
+def test_an_unsaved_definition_can_be_estimated(api):
+    plan = api.post("/api/plan", json=STUDY).json()
+    assert plan["sites"] == 4 and plan["requests"] >= 1 and plan["minutes"] >= 1
+    assert api.get("/api/studies").json()["studies"] == []  # nothing was saved
+
+
 def test_exports_carry_their_provenance(api):
     sid = api.post("/api/studies", json=STUDY).json()["id"]
     assert wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])["state"] == "done"
@@ -259,6 +265,15 @@ def test_cancelling_keeps_the_study_unbuilt(app):
     with pytest.raises(Cancelled):
         builder_for(app).run(job)
     assert app.state.store.build_info(study.id) is None
+
+
+def test_a_job_says_it_is_stopping_until_it_has_stopped():
+    job = Job(id="j3", study_id="s", mode="missing", state="running")
+    assert job.to_dict()["stopping"] is False
+    job.cancel.set()
+    assert job.to_dict()["stopping"] is True
+    job.state = "cancelled"
+    assert job.to_dict()["stopping"] is False
 
 
 def test_a_rate_limit_pauses_then_resumes(app, fake_usgs, clock):

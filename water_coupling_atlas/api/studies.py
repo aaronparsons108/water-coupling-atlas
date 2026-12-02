@@ -144,6 +144,13 @@ def plan_study(study_id: str, request: Request, mode: Mode = "missing") -> dict:
     return request.app.state.jobs.builder.plan(study, mode)
 
 
+@router.post("/plan")
+def plan_definition(body: StudyIn, request: Request, mode: BuildMode = "missing") -> dict:
+    """The same estimate for a definition that isn't saved yet (the study builder shows it
+    while you choose)."""
+    return request.app.state.jobs.builder.plan(body, mode)
+
+
 @router.post("/studies/{study_id}/build", status_code=202)
 def build_study(
     study_id: str,

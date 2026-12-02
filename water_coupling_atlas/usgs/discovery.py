@@ -394,9 +394,17 @@ def _window_words(query: DiscoveryQuery) -> str:
     return "at any time"
 
 
+def in_sentence(label: str) -> str:
+    """A label inside a sentence: "Nitrate + nitrite" -> "nitrate + nitrite", but "pH"
+    and "DO" stay as written (their second letter is a capital)."""
+    if len(label) > 1 and label[1].isupper():
+        return label
+    return label[:1].lower() + label[1:]
+
+
 def _notes(r: DiscoveryResult) -> list[str]:
     """Plain-language sentences for the study builder, most important first."""
-    labels = [v.label for v in r.query.variables]
+    labels = [in_sentence(v.label) for v in r.query.variables]
     names = (
         " and ".join(labels) if len(labels) <= 2 else ", ".join(labels[:-1]) + f" and {labels[-1]}"
     )
@@ -415,7 +423,7 @@ def _notes(r: DiscoveryResult) -> list[str]:
         line = (
             f"{b.label} is the limiting variable: {_sites_have(b.sites)} it, "
             f"{most.sites:,} {'has' if most.sites == 1 else 'have'} "
-            f"{most.label[0].lower() + most.label[1:]}."
+            f"{in_sentence(most.label)}."
         )
         empty = [c for c, k in b.sites_by_code.items() if k == 0]
         if empty and len(b.codes) > 1:
@@ -443,8 +451,16 @@ def options() -> dict:
     """The choices the filter buttons offer, with labels."""
     return {
         "scopes": [
-            {"key": "conus", "label": "Lower 48 + DC"},
-            {"key": "all", "label": "All sites (incl. Alaska, Hawaii, territories)"},
+            {
+                "key": "conus",
+                "label": "Lower 48 + DC",
+                "description": "The conterminous United States, as in the research maps",
+            },
+            {
+                "key": "all",
+                "label": "All sites",
+                "description": "Also Alaska, Hawaii, the territories and border sites in Canada",
+            },
         ],
         "states": [
             {"key": postal, "label": name, "conus": postal in CONUS}

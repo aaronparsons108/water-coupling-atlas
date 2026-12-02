@@ -27,6 +27,20 @@ from .usgs.client import RateLimited, UsgsError, UsgsUnavailable, WaterDataClien
 from .usgs.locations import LocationStore
 from .usgs.series import SeriesCatalog
 
+# The browser keeps the app's files but asks the server before each use; an unchanged
+# file costs a 304. Without this, Chrome reuses cached scripts on its own schedule, so
+# after an update the page could run yesterday's JavaScript against today's API.
+REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+class AppFiles(StaticFiles):
+    """The static files, always revalidated (see REVALIDATE)."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.update(REVALIDATE)
+        return response
+
 
 def create_app(
     settings: Settings | None = None, *, usgs_client: WaterDataClient | None = None
@@ -102,10 +116,10 @@ def create_app(
     app.include_router(discover.router)
     app.include_router(variables.router)
     app.include_router(studies.router)
-    app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
+    app.mount("/static", AppFiles(directory=settings.static_dir), name="static")
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(settings.static_dir / "index.html")
+        return FileResponse(settings.static_dir / "index.html", headers=REVALIDATE)
 
     return app

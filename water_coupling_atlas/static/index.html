@@ -17,15 +17,22 @@
 
   <header class="app-header">
     <div class="container">
-      <a class="brand" href="/">
+      <a class="brand" href="#/">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <path d="M16 3c-4.6 6.2-9 11.4-9 16.2A9 9 0 0 0 25 19.2C25 14.4 20.6 9.2 16 3z" fill="var(--accent)"/>
           <path d="M10.2 20.3c1.9-1.4 3.8-1.4 5.8 0s3.9 1.4 5.8 0" fill="none" stroke="var(--accent-ink)" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-        Water Coupling Atlas
+        <span>Water Coupling Atlas</span>
       </a>
+      <nav class="nav hide-sm" aria-label="Main" x-data>
+        <a href="#/" :aria-current="$store.route.view === 'home' ? 'page' : null">Studies</a>
+      </nav>
       <span class="spacer"></span>
-      <a class="btn ghost" href="/api/docs">API</a>
+      <a class="btn primary new-study" href="#/new" aria-label="New study">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="hide-sm">New study</span>
+      </a>
+      <a class="btn ghost hide-sm" href="/api/docs" title="Interactive API documentation">API</a>
       <button class="btn icon ghost" id="theme-toggle" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/>
@@ -34,95 +41,592 @@
     </div>
   </header>
 
-  <main id="main" class="container stack">
-    <section class="hero">
-      <span class="eyebrow">Version 2 &middot; being rebuilt</span>
-      <h1>See how water variables relate, at every USGS site at once.</h1>
-      <p class="lead">
-        Pick what you want to explain, like nitrate or dissolved oxygen, and what might
-        explain it, like streamflow or water temperature. Water Coupling Atlas finds every USGS monitoring site
-        that measures them, downloads the daily data, and shows how strongly they are
-        linked, by season and by region. No code.
-      </p>
-      <div class="actions">
-        <a class="btn primary" href="https://github.com/aaronparsons108/water-coupling-atlas#readme">Read the plan</a>
-        <a class="btn" href="/api/docs">Browse the API</a>
-      </div>
-    </section>
+  <main id="main" class="container" x-data>
+    <template x-for="r in [$store.route]" :key="r.key">
+      <div>
 
-    <section aria-labelledby="how">
-      <h2 id="how">How it will work</h2>
-      <div class="grid-3">
-        <article class="card">
-          <div class="step-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-            </svg>
-          </div>
-          <h3>1. Choose variables</h3>
-          <p class="muted">Search USGS parameter codes by name or number. Group several codes into one
-            variable; units are converted for you, and shown before anything downloads.</p>
-        </article>
-        <article class="card">
-          <div class="step-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
-            </svg>
-          </div>
-          <h3>2. See sites live</h3>
-          <p class="muted">The map and site count update as you choose, in seconds, so you know which
-            sites qualify before you download a thing.</p>
-        </article>
-        <article class="card">
-          <div class="step-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 19V5"/><path d="M4 19h16"/><circle cx="9" cy="13" r="1.6"/><circle cx="13" cy="9" r="1.6"/><circle cx="17" cy="11" r="1.6"/>
-            </svg>
-          </div>
-          <h3>3. Explore relationships</h3>
-          <p class="muted">Maps, scatter plots, box plots and tables of medians and mutual information,
-            for any season, month or region, with research-ready figures to export.</p>
-        </article>
-      </div>
-    </section>
+        <!-- ================================ HOME ================================ -->
+        <template x-if="r.view === 'home'">
+          <section x-data="home" x-cloak>
+            <div class="page-head">
+              <div>
+                <h1>Your studies</h1>
+                <p class="muted">Each study asks how strongly one water variable moves with others, at every USGS site that measures them.</p>
+              </div>
+            </div>
 
-    <section aria-labelledby="why">
-      <h2 id="why">Why another USGS tool</h2>
-      <div class="card table-wrap">
-        <table class="compare">
-          <thead>
-            <tr><th></th><th>USGS site pages and dashboards</th><th>Water Coupling Atlas</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">Scope</th><td>One site at a time</td><td>Every site that measures your variables</td></tr>
-            <tr><th scope="row">Variables</th><td>What one site records</td><td>Any parameter codes, grouped into variables</td></tr>
-            <tr><th scope="row">Analysis</th><td>Time series</td><td>Medians, mutual information and bias-corrected normalized MI, by period and region</td></tr>
-            <tr><th scope="row">Output</th><td>Charts</td><td>Maps, scatter and box plots, tables, CSV with full provenance</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+            <div class="stack">
+              <template x-if="error"><div class="callout danger" x-text="error"></div></template>
 
-    <section aria-labelledby="status">
-      <h2 id="status">This installation</h2>
-      <div class="card">
-        <p><span id="server-status" class="pill">Checking&hellip;</span></p>
-        <dl class="kv">
-          <dt>Version</dt><dd id="server-version">&ndash;</dd>
-          <dt>USGS API key</dt><dd id="api-key-status">&ndash;</dd>
-          <dt>Data source</dt><dd><a href="https://api.waterdata.usgs.gov/docs/">USGS Water Data API</a></dd>
-        </dl>
+              <template x-if="health && !health.usgs_api_key">
+                <div class="callout warn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+                  <div>No USGS API key is set, so USGS allows only a limited number of requests per hour.
+                    <a href="https://api.waterdata.usgs.gov/signup/" target="_blank" rel="noopener">Get a free key</a>
+                    and put it in a file named <code>.env</code> next to the README (see the README).</div>
+                </div>
+              </template>
+
+              <template x-if="!loaded"><p class="muted"><span class="spinner"></span> Loading your studies…</p></template>
+
+              <template x-if="loaded && studies.length">
+                <div class="grid-3">
+                  <template x-for="s in studies" :key="s.id">
+                    <article class="card study-card">
+                      <div class="row between">
+                        <span class="badge" :class="status(s).cls" x-text="status(s).text"></span>
+                        <span class="xsmall faint" x-text="'Edited ' + ago(s.updated)"></span>
+                      </div>
+                      <h3><a :href="'#/study/' + s.id" x-text="s.name"></a></h3>
+                      <p class="small muted" style="margin:0">
+                        How much <strong x-text="names(s).drivers"></strong> <span x-text="names(s).verb"></span> <strong x-text="names(s).response"></strong>
+                      </p>
+                      <div class="meta">
+                        <span class="tag" x-text="span(s)"></span>
+                        <template x-if="s.built"><span class="tag" x-text="plural(s.built.sites, 'site')"></span></template>
+                      </div>
+                      <template x-if="progress(s) !== null">
+                        <div class="bar" role="progressbar" :aria-valuenow="progress(s)" aria-valuemin="0" aria-valuemax="100" aria-label="Build progress"><span :style="`width:${progress(s)}%`"></span></div>
+                      </template>
+                      <div class="foot">
+                        <a class="btn small primary" :href="'#/study/' + s.id">Open</a>
+                        <div class="row" style="gap:2px">
+                          <a class="btn small ghost" :href="'#/study/' + s.id + '/edit'">Edit</a>
+                          <button class="btn small ghost" type="button" @click="duplicate(s)">Duplicate</button>
+                          <button class="btn small ghost danger" type="button" @click="remove(s)">Delete</button>
+                        </div>
+                      </div>
+                    </article>
+                  </template>
+                </div>
+              </template>
+
+              <template x-if="loaded && !studies.length && !error">
+                <div class="card empty">
+                  <h2>Start your first study</h2>
+                  <p class="lead">Choose a water variable to explain, like nitrate or dissolved oxygen, and what might explain it, like streamflow or water temperature. The app finds every USGS site that measures them and shows how strongly they move together, by season and by region.</p>
+                  <div class="row" style="justify-content:center">
+                    <a class="btn primary big" href="#/new">Build a study</a>
+                    <span class="muted small">or start from a template below</span>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <section aria-labelledby="templates-h" style="margin-top: var(--sp-7)">
+              <h2 id="templates-h">Start from a template</h2>
+              <p class="muted">Ready-made studies. Open one to see its sites, change anything you like, then build it.</p>
+              <div class="grid-3">
+                <template x-for="t in templates" :key="t.id">
+                  <article class="card template-card">
+                    <h3 x-text="t.title"></h3>
+                    <p class="small muted" style="margin:0" x-text="t.summary"></p>
+                    <div class="foot">
+                      <span class="xsmall faint" x-text="t.size"></span>
+                      <a class="btn small" :href="'#/new?template=' + t.id">Use this template</a>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </section>
+        </template>
+
+        <!-- =============================== BUILDER =============================== -->
+        <template x-if="r.view === 'builder'">
+          <section x-data="builder" x-cloak>
+            <div class="page-head">
+              <div style="flex:1; min-width:260px">
+                <span class="eyebrow" x-text="studyId ? 'Edit study' : 'New study'"></span>
+                <input class="input title" x-model="name" :placeholder="autoName" aria-label="Study name" maxlength="120">
+              </div>
+              <a class="btn ghost" :href="studyId ? '#/study/' + studyId : '#/'">Cancel</a>
+            </div>
+
+            <template x-if="!ready"><p class="muted"><span class="spinner"></span> Loading…</p></template>
+
+            <div class="builder" x-show="ready">
+              <div class="controls">
+
+                <!-- What do you want to explain? -->
+                <section class="section" aria-labelledby="q-response">
+                  <h2 id="q-response">What do you want to explain?</h2>
+                  <template x-for="v in variables.filter((x) => x.key === response)" :key="v.key">
+                    <div class="var-card response">
+                      <div class="top">
+                        <strong x-text="v.label"></strong>
+                        <button class="btn icon ghost small" type="button" @click="remove(v.key)" :aria-label="'Remove ' + v.label" title="Remove">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                        </button>
+                      </div>
+                      <div class="unit" x-text="v.plan ? 'Values in ' + v.plan.target : ' '"></div>
+                      <div class="codes" role="group" :aria-label="'USGS codes in ' + v.label">
+                        <template x-for="code in [...new Set([...v.codes, ...Object.keys(v.info)])]" :key="code">
+                          <button class="chip small" type="button" :aria-pressed="v.codes.includes(code)" @click="toggleCode(v, code)"
+                                  :title="codeLabel(v, code) + (v.info[code]?.daily_sites != null ? ' · ' + count(v.info[code].daily_sites) + ' sites have daily data' : '')">
+                            <span x-text="code"></span><span class="count" x-text="v.info[code]?.daily_sites != null ? count(v.info[code].daily_sites) : ''"></span>
+                          </button>
+                        </template>
+                        <button class="chip small" type="button" @click="openSearch(v.key)">+ code</button>
+                      </div>
+                      <template x-if="v.plan && v.plan.notes.length > 1"><div class="notes" x-text="v.plan.notes.slice(1).join(' ')"></div></template>
+                      <div class="search" x-show="search.target === v.key" @click.outside="if (search.target === v.key) closeSearch()">
+                        <input class="input" :data-search="v.key" placeholder="Add a code: search by name or number" autocomplete="off"
+                               :value="search.target === v.key ? search.query : ''" @input="search.query = $event.target.value; typed()" @keydown="searchKey($event)">
+                        <div class="results" x-show="search.target === v.key && search.query" @mousedown.prevent>
+                          <template x-for="(h, i) in search.results" :key="h.code">
+                            <button type="button" :class="i === search.active && 'active'" @click="pickParameter(h)">
+                              <span class="code" x-text="h.code"></span>
+                              <span><span x-text="h.name"></span><small x-text="h.unit"></small></span>
+                              <span class="xsmall faint num" x-text="plural(h.daily_sites, 'site')"></span>
+                            </button>
+                          </template>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+
+                  <template x-if="!responseVar">
+                    <div>
+                      <div class="preset-grid">
+                        <template x-for="p in unusedPresets" :key="p.key">
+                          <button class="chip" type="button" @click="pickPreset(p, true)" x-text="p.label" :title="p.description"></button>
+                        </template>
+                      </div>
+                      <div class="search" @click.outside="if (search.target === 'response') closeSearch()">
+                        <input class="input" data-search="response" placeholder="Or search every measured parameter: nitrate, 00300, turbidity…" autocomplete="off"
+                               :value="search.target === 'response' ? search.query : ''" @focus="if (search.target !== 'response') openSearch('response')"
+                               @input="search.query = $event.target.value; typed()" @keydown="searchKey($event)" aria-label="Search parameters to explain">
+                        <div class="results" x-show="search.target === 'response' && search.query" @mousedown.prevent>
+                          <template x-if="search.loading && !search.results.length"><div class="small faint" style="padding:8px">Searching…</div></template>
+                          <template x-for="(h, i) in search.results" :key="h.code">
+                            <button type="button" :class="i === search.active && 'active'" @click="pickParameter(h)">
+                              <span class="code" x-text="h.code"></span>
+                              <span><span x-text="h.name"></span><small x-text="h.unit + (h.matched_term ? ' · “' + h.matched_term + '”' : '')"></small></span>
+                              <span class="xsmall faint num" x-text="plural(h.daily_sites, 'site')"></span>
+                            </button>
+                          </template>
+                          <template x-if="!search.loading && search.query && !search.results.length"><div class="small faint" style="padding:8px">No parameter with daily data matches.</div></template>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </section>
+
+                <!-- What might explain it? -->
+                <section class="section" aria-labelledby="q-drivers">
+                  <h2 id="q-drivers">What might explain it? <small x-show="drivers.length" x-text="plural(drivers.length, 'driver')"></small></h2>
+                  <template x-for="v in drivers" :key="v.key">
+                    <div class="var-card">
+                      <div class="top">
+                        <strong x-text="v.label"></strong>
+                        <button class="btn small ghost" type="button" @click="makeResponse(v.key)" title="Explain this variable instead">Explain this instead</button>
+                        <button class="btn icon ghost small" type="button" @click="remove(v.key)" :aria-label="'Remove ' + v.label" title="Remove">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                        </button>
+                      </div>
+                      <div class="unit" x-text="v.plan ? 'Values in ' + v.plan.target : ' '"></div>
+                      <div class="codes" role="group" :aria-label="'USGS codes in ' + v.label">
+                        <template x-for="code in [...new Set([...v.codes, ...Object.keys(v.info)])]" :key="code">
+                          <button class="chip small" type="button" :aria-pressed="v.codes.includes(code)" @click="toggleCode(v, code)"
+                                  :title="codeLabel(v, code) + (v.info[code]?.daily_sites != null ? ' · ' + count(v.info[code].daily_sites) + ' sites have daily data' : '')">
+                            <span x-text="code"></span><span class="count" x-text="v.info[code]?.daily_sites != null ? count(v.info[code].daily_sites) : ''"></span>
+                          </button>
+                        </template>
+                        <button class="chip small" type="button" @click="openSearch(v.key)">+ code</button>
+                      </div>
+                      <template x-if="v.plan && v.plan.notes.length > 1"><div class="notes" x-text="v.plan.notes.slice(1).join(' ')"></div></template>
+                      <div class="search" x-show="search.target === v.key" @click.outside="if (search.target === v.key) closeSearch()">
+                        <input class="input" :data-search="v.key" placeholder="Add a code: search by name or number" autocomplete="off"
+                               :value="search.target === v.key ? search.query : ''" @input="search.query = $event.target.value; typed()" @keydown="searchKey($event)">
+                        <div class="results" x-show="search.target === v.key && search.query" @mousedown.prevent>
+                          <template x-for="(h, i) in search.results" :key="h.code">
+                            <button type="button" :class="i === search.active && 'active'" @click="pickParameter(h)">
+                              <span class="code" x-text="h.code"></span>
+                              <span><span x-text="h.name"></span><small x-text="h.unit"></small></span>
+                              <span class="xsmall faint num" x-text="plural(h.daily_sites, 'site')"></span>
+                            </button>
+                          </template>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <div class="preset-grid" :style="drivers.length ? 'margin-top: var(--sp-3)' : ''">
+                    <template x-for="p in unusedPresets" :key="p.key">
+                      <button class="chip" type="button" @click="pickPreset(p, false)" :title="p.description">+ <span x-text="p.label"></span></button>
+                    </template>
+                  </div>
+                  <div class="search" @click.outside="if (search.target === 'driver') closeSearch()">
+                    <input class="input" data-search="driver" placeholder="Or search for another…" autocomplete="off"
+                           :value="search.target === 'driver' ? search.query : ''" @focus="if (search.target !== 'driver') openSearch('driver')"
+                           @input="search.query = $event.target.value; typed()" @keydown="searchKey($event)" aria-label="Search parameters that might explain it">
+                    <div class="results" x-show="search.target === 'driver' && search.query" @mousedown.prevent>
+                      <template x-if="search.loading && !search.results.length"><div class="small faint" style="padding:8px">Searching…</div></template>
+                      <template x-for="(h, i) in search.results" :key="h.code">
+                        <button type="button" :class="i === search.active && 'active'" @click="pickParameter(h)">
+                          <span class="code" x-text="h.code"></span>
+                          <span><span x-text="h.name"></span><small x-text="h.unit + (h.matched_term ? ' · “' + h.matched_term + '”' : '')"></small></span>
+                          <span class="xsmall faint num" x-text="plural(h.daily_sites, 'site')"></span>
+                        </button>
+                      </template>
+                      <template x-if="!search.loading && search.query && !search.results.length"><div class="small faint" style="padding:8px">No parameter with daily data matches.</div></template>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- When -->
+                <section class="section" aria-labelledby="q-when">
+                  <h2 id="q-when">When</h2>
+                  <div class="chips">
+                    <template x-for="c in whenChoices" :key="c.label">
+                      <button class="chip" type="button" :aria-pressed="whenPressed(c)" @click="setWhen(c)" x-text="c.label"></button>
+                    </template>
+                  </div>
+                  <div class="dates">
+                    <label class="field"><span>From</span><input type="date" class="input" x-model="start" @change="changed()"></label>
+                    <label class="field"><span>To</span><input type="date" class="input" x-model="end" @change="changed()"></label>
+                  </div>
+                  <p class="xsmall faint" style="margin: var(--sp-2) 0 0">An empty “From” uses each record's start; an empty “To” means up to the day you build.</p>
+                </section>
+
+                <!-- Where -->
+                <section class="section" aria-labelledby="q-where">
+                  <h2 id="q-where">Where</h2>
+                  <div class="segmented" role="group" aria-label="Area">
+                    <template x-for="sc in options?.scopes || []" :key="sc.key">
+                      <button type="button" :aria-pressed="area.scope === sc.key" :title="sc.description" @click="area.scope = sc.key; changed()">
+                        <span x-text="sc.label"></span> <span class="faint num" x-show="found" x-text="count(facet('scope', sc.key))"></span>
+                      </button>
+                    </template>
+                  </div>
+                  <div x-show="!found" class="xsmall faint" style="margin-top: var(--sp-3)">Choose variables to see regions and states with sites.</div>
+                  <div x-show="found" class="stack-sm" style="margin-top: var(--sp-4)">
+                    <span class="label">Regions (HUC-2)</span>
+                    <div class="chips">
+                      <button class="chip small" type="button" :aria-pressed="!area.huc2.length" @click="clear(area.huc2)">All regions</button>
+                      <template x-for="rg in regionChoices" :key="rg.key">
+                        <button class="chip small" type="button" :aria-pressed="area.huc2.includes(rg.key)" @click="toggle(area.huc2, rg.key)">
+                          <span x-text="rg.key + ' ' + rg.label"></span><span class="count" x-text="count(facet('huc2', rg.key))"></span>
+                        </button>
+                      </template>
+                    </div>
+                    <span class="label">States</span>
+                    <div class="chips">
+                      <button class="chip small" type="button" :aria-pressed="!area.states.length" @click="clear(area.states)">All states</button>
+                      <template x-for="st in stateChoices" :key="st.key">
+                        <button class="chip small" type="button" :aria-pressed="area.states.includes(st.key)" @click="toggle(area.states, st.key)" :title="st.label">
+                          <span x-text="st.key"></span><span class="count" x-text="count(facet('state', st.key))"></span>
+                        </button>
+                      </template>
+                      <button class="chip small" type="button" x-show="moreStates && !showAllStates" @click="showAllStates = true" x-text="`+ ${moreStates} more`"></button>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Sites -->
+                <section class="section" aria-labelledby="q-sites" x-show="found">
+                  <h2 id="q-sites">Which sites</h2>
+                  <div class="stack-sm">
+                    <span class="label">Site types</span>
+                    <div class="chips">
+                      <button class="chip small" type="button" :aria-pressed="!site_groups.length" @click="clear(site_groups)">All types</button>
+                      <template x-for="g in (options?.site_groups || []).filter((g) => facet('group', g.key) > 0 || site_groups.includes(g.key))" :key="g.key">
+                        <button class="chip small" type="button" :aria-pressed="site_groups.includes(g.key)" @click="toggle(site_groups, g.key)">
+                          <span x-text="g.label"></span><span class="count" x-text="count(facet('group', g.key))"></span>
+                        </button>
+                      </template>
+                    </div>
+                    <span class="label">Records overlap at least</span>
+                    <div class="chips">
+                      <template x-for="step in options?.overlap_steps || []" :key="step">
+                        <button class="chip small" type="button" :aria-pressed="rules.min_overlap_days === step" @click="rules.min_overlap_days = step; changed()">
+                          <span x-text="overlapLabel(step)"></span><span class="count" x-text="count(facet('overlap', String(step)))"></span>
+                        </button>
+                      </template>
+                    </div>
+                    <p class="xsmall faint" style="margin:0">The days on which every variable has a record. Mutual information needs at least 30 days with both values.</p>
+                  </div>
+                </section>
+
+                <!-- More options -->
+                <section class="section">
+                  <details class="more">
+                    <summary>More options <span class="xsmall faint" style="font-weight:400">data rules and analysis</span></summary>
+                    <div class="body">
+                      <label class="switch"><input type="checkbox" x-model="rules.primary_only" @change="changed()">
+                        <span class="text">Primary series only<small>Leave out extra sensors at a site. (The published study averaged them all.)</small></span></label>
+                      <label class="switch"><input type="checkbox" :checked="rules.approval === 'approved'" @change="rules.approval = $event.target.checked ? 'approved' : 'any'; changed()">
+                        <span class="text">Approved values only<small>Leave out provisional values that USGS may still revise.</small></span></label>
+                      <label class="field"><span>Values below the reporting limit</span>
+                        <select class="select" x-model="rules.censored" @change="changed()">
+                          <option value="keep">Keep as reported (recommended)</option>
+                          <option value="half">Use half the reporting limit</option>
+                          <option value="drop">Leave out</option>
+                        </select></label>
+                      <label class="field"><span>Estimated values</span>
+                        <select class="select" x-model="rules.estimated" @change="changed()">
+                          <option value="keep">Keep</option>
+                          <option value="drop">Leave out</option>
+                        </select></label>
+                      <label class="field"><span>Daily statistic</span>
+                        <select class="select" x-model="rules.statistic" @change="changed()">
+                          <template x-for="o in options?.statistics || []" :key="o.key"><option :value="o.key" x-text="o.label"></option></template>
+                        </select></label>
+                      <div class="dates" style="margin:0">
+                        <label class="field"><span>Paired days needed</span><input type="number" min="4" max="3650" class="input" x-model.number="rules.min_paired_days" @change="changed()"></label>
+                        <label class="field"><span>…in seasons, months</span><input type="number" min="4" max="3650" class="input" placeholder="the same"
+                               :value="rules.min_paired_days_seasons_months ?? ''" @change="rules.min_paired_days_seasons_months = $event.target.value ? +$event.target.value : null; changed()"></label>
+                      </div>
+                      <label class="field"><span>A series that never changes</span>
+                        <select class="select" x-model="rules.constant_series" @change="changed()">
+                          <option value="nan">No result, with the reason (recommended)</option>
+                          <option value="zero">Mutual information of 0 (as the published study)</option>
+                        </select></label>
+                      <div>
+                        <span class="label">Also test the drivers leading by</span>
+                        <div class="chips" style="margin-top: var(--sp-2)">
+                          <template x-for="lag in lagChoices" :key="lag">
+                            <button class="chip small" type="button" :aria-pressed="lags.includes(lag)" @click="toggleLag(lag)" x-text="plural(lag, 'day')"></button>
+                          </template>
+                        </div>
+                        <p class="xsmall faint" style="margin: var(--sp-2) 0 0">For example, yesterday's water temperature against today's oxygen. Each lag adds analysis time.</p>
+                      </div>
+                      <label class="switch"><input type="checkbox" x-model="rules.study_site_number_rule" @change="changed()">
+                        <span class="text">Drop 15-digit site numbers<small>The published study's stand-in for wells. Choosing site types above is more precise.</small></span></label>
+                    </div>
+                  </details>
+                </section>
+              </div>
+
+              <!-- Live preview -->
+              <div class="preview">
+                <div class="card">
+                  <template x-if="!variables.length">
+                    <div class="empty" style="padding: var(--sp-6) var(--sp-3)">
+                      <h3>Your sites will appear here</h3>
+                      <p class="muted small" style="margin:0">Pick what you want to explain. Every USGS site that measures your variables shows up on a map as you choose, before anything downloads.</p>
+                    </div>
+                  </template>
+                  <template x-if="variables.length">
+                    <div class="stack-sm">
+                      <div class="count" :class="loading && 'refreshing'" aria-live="polite">
+                        <span class="hero-number" x-text="found ? count(found.count) : '…'"></span>
+                        <span class="what" x-text="found ? (found.count === 1 ? 'site' : 'sites') : 'counting sites'"></span>
+                        <span class="spinner" x-show="loading" aria-hidden="true"></span>
+                      </div>
+                      <p class="small muted" style="margin:0" x-text="found?.notes?.[0] || ''"></p>
+                      <template x-for="n in (found?.notes || []).slice(1)" :key="n"><p class="xsmall muted" style="margin:0" x-text="n"></p></template>
+                      <div class="var-counts" x-show="found && found.variables.length > 1">
+                        <template x-for="v in found?.variables || []" :key="v.key">
+                          <div><span x-text="v.label"></span><span class="num faint" x-text="plural(v.sites, 'site')"></span></div>
+                        </template>
+                      </div>
+                    </div>
+                  </template>
+                  <template x-if="error"><div class="callout danger" style="margin-top: var(--sp-3)" x-text="error"></div></template>
+                </div>
+
+                <div class="card" x-show="found && found.count" style="padding: var(--sp-3)">
+                  <div class="tabs" role="tablist" aria-label="Show the sites as">
+                    <button role="tab" type="button" :aria-selected="tab === 'map'" @click="showTab('map')">Map</button>
+                    <button role="tab" type="button" :aria-selected="tab === 'list'" @click="showTab('list')">List</button>
+                  </div>
+                  <div x-show="tab === 'map'" class="map" :class="loading && 'refreshing'" id="builder-map" role="img" :aria-label="found ? `Map of ${found.count} sites` : 'Map of sites'"></div>
+                  <div x-show="tab === 'list'" class="table-wrap site-list">
+                    <table class="table">
+                      <thead><tr><th>Site</th><th>Name</th><th>State</th><th>Region</th><th class="num">Records overlap</th></tr></thead>
+                      <tbody>
+                        <template x-for="row in siteRows" :key="row.site_number">
+                          <tr><td class="num" x-text="row.site_number"></td><td class="wrap" x-text="row.name"></td><td x-text="row.state"></td><td x-text="row.huc2"></td><td class="num" x-text="years(row.overlap_days)"></td></tr>
+                        </template>
+                      </tbody>
+                    </table>
+                    <p class="xsmall faint" style="margin: var(--sp-2) var(--sp-3)" x-show="found && found.count > 300" x-text="`The first 300 of ${count(found?.count)} sites.`"></p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <div class="actionbar" x-show="ready">
+              <div class="actionbar-text">
+                <strong x-text="blocker ? 'Not ready yet' : summary"></strong>
+                <div class="small muted" x-text="blocker || (planLoading && !plan ? 'Estimating…' : estimate || '\u00a0')"></div>
+              </div>
+              <div class="row actionbar-buttons">
+                <button class="btn ghost" type="button" :disabled="saving || !responseVar || !drivers.length" @click="save(false)">Save only</button>
+                <button class="btn primary big" type="button" :disabled="!!blocker || saving" @click="save(true)">
+                  <span class="spinner" x-show="saving" aria-hidden="true"></span> Build study
+                </button>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <!-- ================================ STUDY ================================ -->
+        <template x-if="r.view === 'study'">
+          <section x-data="studyPage" x-cloak>
+            <template x-if="!loaded"><p class="muted"><span class="spinner"></span> Loading…</p></template>
+            <template x-if="loaded && !s">
+              <div class="card empty"><h2>Study not found</h2><p class="muted" x-text="error"></p><a class="btn" href="#/">Back to your studies</a></div>
+            </template>
+            <template x-if="s">
+              <div class="stack">
+                <div class="page-head">
+                  <div>
+                    <a href="#/" class="small">← Your studies</a>
+                    <h1 style="margin-top: var(--sp-2)" x-text="s.name"></h1>
+                    <p class="muted">How much <strong x-text="driverLabels"></strong> <span x-text="verb"></span> <strong x-text="responseLabel"></strong> · <span x-text="windowText"></span></p>
+                  </div>
+                  <div class="row" style="gap: var(--sp-2)">
+                    <a class="btn" :href="'#/study/' + s.id + '/edit'">Edit</a>
+                    <button class="btn" type="button" @click="duplicate()">Duplicate</button>
+                    <button class="btn ghost danger" type="button" @click="remove()">Delete</button>
+                  </div>
+                </div>
+
+                <template x-if="active">
+                  <div class="card progress-card" aria-live="polite">
+                    <div class="row between">
+                      <h2 style="margin:0; font-size: var(--fs-lg)" x-text="job.stopping ? 'Stopping' : job.state === 'paused' ? 'Paused: USGS asked us to slow down' : job.state === 'queued' ? 'Waiting to start' : 'Building'"></h2>
+                      <button class="btn" type="button" :disabled="job.stopping" @click="stop()" x-text="job.stopping ? 'Stopping…' : 'Stop'"></button>
+                    </div>
+                    <div class="bar" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100" aria-label="Build progress"><span :style="`width:${percent}%`"></span></div>
+                    <p class="small" style="margin:0" x-text="job.message"></p>
+                    <template x-if="job.state === 'paused'">
+                      <p class="small muted" style="margin:0">It carries on by itself at <span x-text="clock(job.resume_at)"></span>. Nothing downloaded so far is lost.</p>
+                    </template>
+                    <ol class="steps">
+                      <template x-for="st in steps" :key="st.name"><li :class="st.state" x-text="st.name"></li></template>
+                    </ol>
+                    <p class="xsmall faint" style="margin:0" x-show="job.requests" x-text="`${plural(job.requests, 'USGS request')} so far`"></p>
+                  </div>
+                </template>
+
+                <template x-if="failed && !active">
+                  <div class="callout danger">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+                    <div>
+                      <strong>The build stopped.</strong> <span x-text="job.error"></span>
+                      <div class="row" style="margin-top: var(--sp-2); gap: var(--sp-2)">
+                        <button class="btn small" type="button" @click="startBuild()">Try again</button>
+                        <a class="btn small ghost" :href="'#/study/' + s.id + '/edit'">Change the study</a>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+
+                <template x-if="cancelled && !build">
+                  <div class="callout">Stopped. What was downloaded is kept, so building again carries on from there.
+                    <button class="btn small" type="button" @click="startBuild()">Build again</button></div>
+                </template>
+
+                <template x-if="s.stale && !active">
+                  <div class="callout warn">
+                    <div>You changed this study since it was built, so the results below are from before.
+                      <button class="btn small" type="button" @click="startBuild()" style="margin-left: var(--sp-2)">Rebuild now</button></div>
+                  </div>
+                </template>
+
+                <template x-if="!build && !active && !failed && !cancelled">
+                  <div class="card empty">
+                    <h2>Not built yet</h2>
+                    <p class="muted">Building finds the sites, downloads their daily values from USGS, and computes every metric for every period.</p>
+                    <button class="btn primary big" type="button" @click="startBuild()">Build study</button>
+                  </div>
+                </template>
+
+                <template x-if="build">
+                  <div class="stack">
+                    <div class="tiles">
+                      <div class="tile"><span class="label">Sites</span><span class="value" x-text="count(build.sites)"></span></div>
+                      <div class="tile"><span class="label">Window</span><span class="value small" style="font-size: var(--fs-md)" x-text="windowText"></span></div>
+                      <div class="tile"><span class="label">USGS data retrieved</span><span class="value" style="font-size: var(--fs-md)" x-text="date(build.data_synced?.newest)"></span></div>
+                      <div class="tile"><span class="label">Built</span><span class="value" style="font-size: var(--fs-md)" x-text="ago(build.built_at) + ' · ' + buildSeconds"></span></div>
+                    </div>
+
+                    <div class="card">
+                      <h3>Explore</h3>
+                      <p class="muted small">Maps, comparisons, seasons and the full site table come in the next update of the app. Until then, every number is in the downloads below.</p>
+                    </div>
+
+                    <div class="card downloads">
+                      <h3 style="margin:0">Download</h3>
+                      <div class="row">
+                        <div><strong>Results by site</strong><div class="xsmall faint">Medians, days, mutual information and normalized MI, for one period</div></div>
+                        <div class="row" style="gap: var(--sp-2)">
+                          <select class="select" style="width:auto" x-model="period" aria-label="Period">
+                            <template x-for="p in periods" :key="p.key"><option :value="p.key" x-text="p.label" :selected="p.key === period"></option></template>
+                          </select>
+                          <select class="select" style="width:auto" x-model="tableResponse" aria-label="Explaining" x-show="variables.length > 2">
+                            <template x-for="v in variables" :key="v.key"><option :value="v.key" x-text="'Explaining ' + v.label" :selected="v.key === tableResponse"></option></template>
+                          </select>
+                          <a class="btn" :href="downloadUrl('table')">CSV</a>
+                        </div>
+                      </div>
+                      <div class="row">
+                        <div><strong>Daily values</strong><div class="xsmall faint">Every site and day, after the study's data rules</div></div>
+                        <a class="btn" :href="downloadUrl('daily')">CSV</a>
+                      </div>
+                      <div class="row">
+                        <div><strong>Data quality</strong><div class="xsmall faint">Per site: values kept, flagged, and left out by each rule</div></div>
+                        <a class="btn" :href="downloadUrl('quality')">CSV</a>
+                      </div>
+                    </div>
+
+                    <details class="card more">
+                      <summary>How these numbers were made</summary>
+                      <div class="body">
+                        <dl class="kv">
+                          <template x-for="item in rulesList" :key="item[0]">
+                            <div style="display:contents"><dt x-text="item[0]"></dt><dd x-text="item[1]"></dd></div>
+                          </template>
+                        </dl>
+                        <template x-for="v in build.variables" :key="v.key">
+                          <p class="small" style="margin:0"><strong x-text="v.label"></strong>: <span x-text="v.unit_notes.join(' ') + ' USGS codes ' + v.codes.join(', ') + '.'"></span></p>
+                        </template>
+                        <template x-for="n in build.discovery_notes" :key="n"><p class="small muted" style="margin:0" x-text="n"></p></template>
+                        <p class="xsmall faint" style="margin:0" x-text="`Build ${build.build_id} · app ${build.app_version} · ${plural(build.usgs_requests, 'USGS request')} · ${build.engine.mi_estimator}; ${build.engine.nmi_estimator}`"></p>
+                      </div>
+                    </details>
+
+                    <div class="row small" x-show="!active">
+                      <span class="muted">Data changes at USGS:</span>
+                      <button class="btn small" type="button" @click="startBuild('changes')">Update with USGS changes</button>
+                      <button class="btn small ghost" type="button" @click="startBuild('all')">Download everything again</button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </section>
+        </template>
+
       </div>
-    </section>
+    </template>
   </main>
 
   <footer class="app-footer">
     <div class="container">
-      <span>Data from the U.S. Geological Survey. Not affiliated with or endorsed by USGS.</span>
+      <span>Data from the U.S. Geological Survey's Water Data API. Not affiliated with or endorsed by USGS.</span>
       <span>MIT License &middot; <a href="https://github.com/aaronparsons108/water-coupling-atlas">Source</a></span>
     </div>
   </footer>
 
-  <script type="module" src="/static/js/home.js"></script>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3></h3>
+      <p class="muted small"></p>
+      <div class="actions">
+        <button class="btn" value="cancel">Cancel</button>
+        <button class="btn primary" value="ok" data-ok>OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- app.js registers the screens, so it must run before Alpine starts. -->
+  <script type="module" src="/static/js/app.js"></script>
+  <script defer src="/static/vendor/alpine-3.17.5.min.js"></script>
 </body>
 </html>

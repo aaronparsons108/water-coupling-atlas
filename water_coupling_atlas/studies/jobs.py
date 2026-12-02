@@ -36,7 +36,7 @@ from ..usgs.client import RateLimited, UsgsError, WaterDataClient
 from ..usgs.discovery import discover
 from ..usgs.locations import LocationStore
 from ..usgs.series import SeriesCatalog
-from .model import Study
+from .model import StudyIn
 from .store import StudyStore
 
 log = logging.getLogger("water_coupling_atlas.build")
@@ -86,6 +86,7 @@ class Job:
             "study_id": self.study_id,
             "mode": self.mode,
             "state": self.state,
+            "stopping": self.cancel.is_set() and self.state in ("queued", "running", "paused"),
             "step": self.step,
             "step_label": self.step_label,
             "step_number": self.step_number,
@@ -148,7 +149,7 @@ class Builder:
         self.wait = wait or (lambda event, seconds: event.wait(seconds))
 
     # -- the parts both a plan and a build need --------------------------------------------
-    def _prepare(self, study: Study, *, refresh: bool):
+    def _prepare(self, study: StudyIn, *, refresh: bool):
         today = datetime.now(UTC).date()
         query = study.discovery_query(today)
         found = discover(query, self.series, self.locations, refresh=refresh)
@@ -170,7 +171,7 @@ class Builder:
         )
         return query, found, variables, plans, selected
 
-    def plan(self, study: Study, mode: Mode = "missing") -> dict:
+    def plan(self, study: StudyIn, mode: Mode = "missing") -> dict:
         """What building would take, without downloading anything."""
         before = self.client.stats.requests
         query, found, variables, plans, selected = self._prepare(study, refresh=False)

@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Vendored libraries stay byte-for-byte as published (no line-ending conversion).
+water_coupling_atlas/static/vendor/** -text

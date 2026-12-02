@@ -199,7 +199,7 @@ class FakeWaterData:
         seed = int(hashlib.md5(site.encode()).hexdigest()[:8], 16)
         days = pd.date_range("2000-01-01", "2026-12-31", freq="D")
         rng = np.random.default_rng(seed)
-        season = 1 + 0.5 * np.sin(2 * np.pi * days.dayofyear / 365.25)
+        season = 1 + 0.5 * np.sin(2 * np.pi * days.day_of_year / 365.25)
         return pd.Series(20 * season * rng.lognormal(0, 0.5, len(days)), index=days)
 
     def _daily(self, q) -> httpx.Response:
