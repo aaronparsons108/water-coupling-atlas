@@ -3,6 +3,7 @@
     data/studies/<id>/study.json        the definition (the source of truth)
     data/studies/<id>/sites.parquet     qualifying sites, with location and per-variable record
     data/studies/<id>/daily.parquet     each site's daily value per variable
+    data/studies/<id>/codes.parquet     each code's daily value, where a variable combines codes
     data/studies/<id>/quality.parquet   per site and variable: values kept, flagged, dropped
     data/studies/<id>/results.parquet   every metric per period, site, ordering and lag
     data/studies/<id>/build.json        provenance; written last, so it marks a whole build
@@ -26,7 +27,9 @@ import pandas as pd
 
 from .model import Study, StudyIn
 
-ARTIFACTS = ("sites", "daily", "quality", "results")
+ARTIFACTS = ("sites", "daily", "quality", "results", "codes")
+# Artifacts added after the first builds: a study built before one existed reads it empty.
+OPTIONAL = {"codes": ["site_id", "variable", "code", "time", "value"]}
 
 
 class StudyNotFound(KeyError):
@@ -128,6 +131,8 @@ class StudyStore:
         with self._lock:
             (folder / "build.json").unlink(missing_ok=True)  # incomplete until rewritten
             for name in ARTIFACTS:
+                if name not in frames:
+                    continue
                 tmp = folder / f"{name}.parquet.tmp"
                 frames[name].to_parquet(tmp, index=False)
                 os.replace(tmp, folder / f"{name}.parquet")
@@ -151,5 +156,9 @@ class StudyStore:
             if k not in self._frames:
                 if len(self._frames) > 16:
                     self._frames.pop(next(iter(self._frames)))
-                self._frames[k] = pd.read_parquet(self.folder(study_id) / f"{name}.parquet")
+                path = self.folder(study_id) / f"{name}.parquet"
+                if not path.exists() and name in OPTIONAL:
+                    self._frames[k] = pd.DataFrame(columns=OPTIONAL[name])
+                else:
+                    self._frames[k] = pd.read_parquet(path)
             return self._frames[k]

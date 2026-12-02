@@ -36,6 +36,19 @@
   --map-border: #b9c5d0;
   --map-water: #ffffff;
   --map-point: #0b6e8e;
+  --map-region: #8a9aab;
+  /* charts: the dataviz reference palette (validated light/dark steps).
+     Series slots 1-3 in fixed order; above/below a threshold = the diverging poles;
+     --viz-dark flips the sequential ramp so high values are the prominent end. */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-above: #ec4647;
+  --viz-below: #257de0;
+  --viz-none: #8a98a8;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-dark: 0;
 
   /* type */
   --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -95,6 +108,16 @@
     --map-border: #3b5266;
     --map-water: #121d28;
     --map-point: #4bb8d8;
+    --map-region: #5d7389;
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-above: #eb6263;
+    --viz-below: #338ced;
+    --viz-none: #6b7d8f;
+    --viz-grid: #26333f;
+    --viz-axis: #475766;
+    --viz-dark: 1;
     color-scheme: dark;
   }
 }
@@ -126,6 +149,16 @@
   --map-border: #3b5266;
   --map-water: #121d28;
   --map-point: #4bb8d8;
+  --map-region: #5d7389;
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-above: #eb6263;
+  --viz-below: #338ced;
+  --viz-none: #6b7d8f;
+  --viz-grid: #26333f;
+  --viz-axis: #475766;
+  --viz-dark: 1;
   color-scheme: dark;
 }
 
@@ -1383,6 +1416,447 @@ details.more .body {
   justify-content: space-between;
 }
 
+/* ---------- screens: explore ---------- */
+.explore {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.explore > * {
+  min-width: 0;
+}
+
+.explore-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.explore-head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segmented button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.segmented.small button {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+}
+
+/* Filters: a label, then its chips, one row each. */
+.filters {
+  display: grid;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.filter {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-3);
+}
+
+.filter-label {
+  padding-top: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.chip b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A select that sits among chips and looks like one, as wide as the option it shows
+   (a select is otherwise as wide as its longest option). */
+.chip-select {
+  width: auto;
+  max-width: 100%;
+  field-sizing: content;
+  text-overflow: ellipsis;
+  min-height: 32px;
+  padding: 0 28px 0 12px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-select.small {
+  min-height: 26px;
+  font-size: var(--fs-xs);
+}
+
+.chip-select.on {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.explore-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.explore-summary {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.map-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.threshold .input {
+  width: 96px;
+  min-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The map holds its last picture, dimmed, while the next one loads. */
+.map-frame {
+  position: relative;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.explore-map {
+  width: 100%;
+  height: clamp(300px, 56vw, 600px);
+  transition: opacity var(--ease);
+}
+
+.map-frame[aria-busy="true"] .explore-map {
+  opacity: 0.55;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-5);
+  margin-top: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.legend-scale {
+  display: grid;
+  gap: 4px;
+  width: min(360px, 100%);
+}
+
+.legend-title {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.legend-bar {
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+
+.legend-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.legend-item .count {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.legend .dot.open {
+  border: 2px solid var(--viz-none);
+  width: 10px;
+  height: 10px;
+}
+
+.map-note {
+  margin: var(--sp-2) 0 0;
+}
+
+/* Table */
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.table-tools .search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.table-tools .btn {
+  margin-left: auto;
+}
+
+.explore-table {
+  max-height: 620px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.explore-table .table th {
+  padding: 0;
+  z-index: 1;
+  white-space: normal;
+  vertical-align: bottom;
+  min-width: 96px;
+  max-width: 190px;
+}
+
+.explore-table .sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px var(--sp-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.explore-table th.num .sort {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.explore-table .sort i {
+  font-style: normal;
+  font-size: 9px;
+  color: var(--accent);
+}
+
+.explore-table th.current,
+.explore-table td.current {
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+
+.explore-table th.current {
+  color: var(--text);
+}
+
+.table tr.clickable {
+  cursor: pointer;
+}
+
+.table tr.clickable:hover td {
+  background: var(--surface-2);
+}
+
+.table tr.clickable:hover td.current {
+  background: var(--accent-soft);
+}
+
+/* The site column stays put while the numbers scroll sideways. */
+.explore-table th:first-of-type,
+.explore-table td.site-cell {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
+.explore-table th:first-of-type {
+  z-index: 2;
+}
+
+.site-cell {
+  min-width: 220px;
+  max-width: 320px;
+  white-space: normal !important;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 var(--fs-sm) var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* The site page: a panel from the right (the whole screen on a phone). */
+dialog.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(720px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+dialog.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  animation: drawer-in 180ms ease-out;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-title {
+  min-width: 0;
+}
+
+.drawer-title p {
+  margin: 0;
+}
+
+.drawer-title h2 {
+  margin: 2px 0 4px;
+  font-size: var(--fs-lg);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-5);
+  overscroll-behavior: contain;
+}
+
+.drawer-body .stack > * + * {
+  margin-top: var(--sp-6);
+}
+
+.drawer-h {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-md);
+}
+
+.drawer-body p.xsmall {
+  margin: 0 0 var(--sp-2);
+}
+
+.tiles.compact {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.tiles.compact .tile {
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.chart {
+  width: 100%;
+}
+
+.drawer .table td.wrap {
+  min-width: 150px;
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 980px) {
   .builder {
@@ -1454,6 +1928,25 @@ details.more .body {
 
   .count .hero-number {
     font-size: 2.4rem;
+  }
+
+  /* Explore: labels above their chips; the site page takes the whole screen. */
+  .filter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+
+  .filter-label {
+    padding-top: 0;
+  }
+
+  .explore-map {
+    height: 320px;
+  }
+
+  .drawer-head,
+  .drawer-body {
+    padding-inline: var(--sp-4);
   }
 }
 

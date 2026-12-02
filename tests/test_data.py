@@ -16,6 +16,7 @@ from water_coupling_atlas.data.units import parse_unit, plan_units
 from water_coupling_atlas.data.variables import (
     CleaningRules,
     build_daily,
+    build_from_rows,
     build_variable,
     presets,
 )
@@ -381,6 +382,29 @@ def test_loads_convert_with_that_days_flow_and_codes_average():
     r = report.iloc[0]
     assert (r["rows"], r["kept"], r["days"]) == (5, 2, 1)
     assert (r["dropped_flow_not_positive"], r["dropped_no_flow"]) == (2, 1)
+
+
+def test_each_code_is_kept_where_a_variable_combines_codes():
+    rows = rows_frame(
+        [
+            ("S1", "00060", "q", "2010-01-01", 10.0, "Approved", None),
+            ("S1", "99133", "n", "2010-01-01", 3.0, "Approved", None),
+            ("S1", "91061", "l", "2010-01-01", 53.937, "Approved", None),  # 1.0 mg/L
+            ("S1", "99133", "n", "2010-01-02", 2.0, "Approved", None),
+            ("S2", "00060", "q2", "2010-01-01", 5.0, "Approved", None),
+            ("S2", "99133", "n2", "2010-01-01", 4.0, "Approved", None),
+        ]
+    )
+    plans = {v.key: plan_units(list(v.codes), CATALOG) for v in (NITRATE, FLOW)}
+    data = build_from_rows(rows, [NITRATE, FLOW], plans, CleaningRules())
+    codes = data.codes.set_index(["site_id", "code", "time"])["value"]
+    # Only S1 combines two codes; streamflow has one code everywhere.
+    assert set(data.codes["site_id"]) == {"S1"} and set(data.codes["variable"]) == {"nitrate"}
+    assert codes[("S1", "99133", pd.Timestamp("2010-01-01"))] == 3.0
+    assert codes[("S1", "91061", pd.Timestamp("2010-01-01"))] == pytest.approx(1.0)
+    assert len(data.codes) == 3
+    combined = data.daily.set_index(["variable", "site_id", "time"])["value"]
+    assert combined[("nitrate", "S1", pd.Timestamp("2010-01-01"))] == pytest.approx(2.0)
 
 
 def test_cleaning_rules_and_reasons():

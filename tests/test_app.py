@@ -63,9 +63,28 @@ def test_every_file_the_scripts_load_exists():
         for name in re.findall(r'from "\./([\w-]+\.js)"', text):
             assert (STATIC / "js" / name).is_file(), f"{js.name} imports {name}"
         for path in re.findall(r'"(/static/[^"?#]+)"', text):
-            if path.endswith("/"):  # Plotly's topojson folder: it adds usa_50m.json
-                path += "usa_50m.json"
-            assert client.get(path).status_code == 200, f"{js.name} loads {path}"
+            # Plotly's topojson folder: it adds usa_50m.json (the US map) or
+            # north-america_50m.json (a map framed on one region).
+            files = [path + f for f in ("usa_50m.json", "north-america_50m.json")]
+            for f in files if path.endswith("/") else [path]:
+                assert client.get(f).status_code == 200, f"{js.name} loads {f}"
+
+
+def test_region_outlines_cover_the_huc2_regions_the_maps_draw():
+    data = client.get("/static/data/huc2.json").json()
+    regions = {r["huc2"]: r for r in data["regions"]}
+    assert sorted(regions) == [f"{i:02d}" for i in range(1, 21)]  # lower 48, Alaska, Hawaii
+    assert regions["05"]["name"] == "Ohio"
+    for code, r in regions.items():
+        assert r["rings"], code
+        for ring in r["rings"]:
+            assert len(ring) >= 4, code
+            for lon, lat in ring:
+                assert -180 <= lon <= 180 and 15 <= lat <= 72, code
+        lon, lat = r["label"]
+        lons = [x for ring in r["rings"] for x, _ in ring]
+        lats = [y for ring in r["rings"] for _, y in ring]
+        assert min(lons) <= lon <= max(lons) and min(lats) <= lat <= max(lats), code
 
 
 def test_app_files_are_revalidated_so_updates_show_at_once():

@@ -117,6 +117,20 @@ def build_variable(
     ``rows``: cached values with columns site_id, code, series_id, time, value, approval,
     qualifier. Returns (daily: site_id, time, value) and (report: one row per site).
     """
+    r = clean_rows(rows, variable, plan, rules, flow)
+    daily = _combine(r)
+    return daily, _report(r, daily)
+
+
+def clean_rows(
+    rows: pd.DataFrame,
+    variable: Variable,
+    plan: UnitPlan,
+    rules: CleaningRules,
+    flow: pd.Series | None = None,
+) -> pd.DataFrame:
+    """The variable's rows with values in its unit, and for each row whether it is kept
+    (``kept``), why not (``reason``) and the flags it carries."""
     r = rows.loc[rows["code"].isin(plan.codes)].reset_index(drop=True)
     value = r["value"].astype("float64").to_numpy(copy=True)
     reason = np.full(len(r), None, dtype=object)
@@ -172,7 +186,7 @@ def build_variable(
         drop(outside, "out_of_range")
 
     kept = reason == None  # noqa: E711
-    r = r.assign(
+    return r.assign(
         value=converted,
         reason=reason,
         kept=kept,
@@ -180,13 +194,40 @@ def build_variable(
         estimated=estimated,
         provisional=provisional,
     )
-    good = r.loc[kept]
-    daily = (
-        daily_mean(good["site_id"], good["time"], good["value"])
-        if not good.empty
-        else pd.DataFrame({"site_id": [], "time": pd.Series(dtype="datetime64[us]"), "value": []})
+
+
+def _empty_daily() -> pd.DataFrame:
+    return pd.DataFrame({"site_id": [], "time": pd.Series(dtype="datetime64[us]"), "value": []})
+
+
+def _combine(r: pd.DataFrame) -> pd.DataFrame:
+    """The kept values combined into one value per site and day (the mean of the codes
+    and series that report that day)."""
+    good = r.loc[r["kept"]]
+    if good.empty:
+        return _empty_daily()
+    return daily_mean(good["site_id"], good["time"], good["value"])
+
+
+CODE_COLUMNS = ["site_id", "code", "time", "value"]
+
+
+def by_code(r: pd.DataFrame) -> pd.DataFrame:
+    """Each code's own daily series (site_id, code, time, value), at the sites where the
+    variable combines more than one code: what the site page shows to check a combined
+    series (research figure 19). Elsewhere the combined series is the code's own."""
+    good = r.loc[r["kept"], CODE_COLUMNS]
+    if not good.empty:
+        n = good.groupby("site_id", observed=True)["code"].nunique()
+        good = good[good["site_id"].isin(n.index[n > 1])]
+    if good.empty:
+        return pd.DataFrame(columns=CODE_COLUMNS)
+    key = good["site_id"].astype(str) + "|" + good["code"].astype(str)
+    d = daily_mean(key, good["time"], good["value"])
+    site_code = d["site_id"].astype(str).str.split("|", n=1, expand=True)
+    return pd.DataFrame(
+        {"site_id": site_code[0], "code": site_code[1], "time": d["time"], "value": d["value"]}
     )
-    return daily, _report(r, daily)
 
 
 def _where(mask: np.ndarray, sub: np.ndarray) -> np.ndarray:
@@ -248,6 +289,7 @@ class DailyData:
     daily: pd.DataFrame  # site_id, variable, time, value
     report: pd.DataFrame  # site_id, variable, rows, kept, days, reasons ...
     plans: dict[str, UnitPlan]
+    codes: pd.DataFrame | None = None  # site_id, variable, code, time, value (see by_code)
 
 
 def build_daily(
@@ -288,14 +330,20 @@ def build_from_rows(
     flow = None
     if any(plans[v.key].needs_flow for v in variables):
         flow = flow_for_conversion(rows)
-    dailies, reports = [], []
+    dailies, reports, codes = [], [], []
     for v in variables:
-        d, rep = build_variable(rows, v, plans[v.key], rules, flow)
+        r = clean_rows(rows, v, plans[v.key], rules, flow)
+        d = _combine(r)
         dailies.append(d.assign(variable=v.key))
-        reports.append(rep.assign(variable=v.key))
+        reports.append(_report(r, d).assign(variable=v.key))
+        codes.append(by_code(r).assign(variable=v.key))
     daily = pd.concat(dailies, ignore_index=True)[["site_id", "variable", "time", "value"]]
     report = pd.concat(reports, ignore_index=True)
-    return DailyData(daily, report, plans)
+    per_code = pd.concat(codes, ignore_index=True)[["site_id", "variable", *CODE_COLUMNS[1:]]]
+    per_code = per_code.astype(
+        {"site_id": str, "variable": str, "code": str, "time": "datetime64[us]", "value": float}
+    )
+    return DailyData(daily, report, plans, per_code)
 
 
 # -- presets ------------------------------------------------------------------------------

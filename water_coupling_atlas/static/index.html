@@ -545,10 +545,230 @@
                       <div class="tile"><span class="label">Built</span><span class="value" style="font-size: var(--fs-md)" x-text="ago(build.built_at) + ' · ' + buildSeconds"></span></div>
                     </div>
 
-                    <div class="card">
-                      <h3>Explore</h3>
-                      <p class="muted small">Maps, comparisons, seasons and the full site table come in the next update of the app. Until then, every number is in the downloads below.</p>
-                    </div>
+                    <!-- ============================ EXPLORE ============================ -->
+                    <section class="card explore" x-data="explore(() => s)" aria-labelledby="explore-title">
+                      <div class="explore-head">
+                        <h2 id="explore-title">Explore</h2>
+                        <div class="segmented" role="group" aria-label="View">
+                          <button type="button" :aria-pressed="view === 'map'" @click="setView('map')">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>
+                            Map</button>
+                          <button type="button" :aria-pressed="view === 'table'" @click="setView('table')">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                            Table</button>
+                        </div>
+                      </div>
+
+                      <div class="filters">
+                        <div class="filter">
+                          <span class="filter-label">Show</span>
+                          <div class="chips">
+                            <template x-for="m in mainMeasures" :key="m.key">
+                              <button type="button" class="chip" :aria-pressed="metric === m.key" :title="m.formal" @click="setMetric(m.key)" x-text="m.label"></button>
+                            </template>
+                            <select class="select chip-select" :class="{ on: info && !info.main }" aria-label="More measures" @change="setMetric($event.target.value)">
+                              <option value="" :selected="!info || info.main">More…</option>
+                              <template x-for="m in moreMeasures" :key="m.key"><option :value="m.key" x-text="m.label" :selected="metric === m.key"></option></template>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="filter">
+                          <span class="filter-label">Season</span>
+                          <div class="chips">
+                            <template x-for="p in seasons" :key="p.key">
+                              <button type="button" class="chip small" :aria-pressed="period === p.key" @click="setPeriod(p.key)" x-text="p.label"></button>
+                            </template>
+                            <select class="select chip-select small" :class="{ on: isMonth }" aria-label="Month" @change="setPeriod($event.target.value)">
+                              <option value="" :selected="!isMonth">Month…</option>
+                              <template x-for="p in months" :key="p.key"><option :value="p.key" x-text="p.label" :selected="period === p.key"></option></template>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="filter" x-show="regionChips.length > 1">
+                          <span class="filter-label">Region</span>
+                          <div class="chips">
+                            <button type="button" class="chip small" :aria-pressed="!region" @click="setRegion('')">All <span class="count" x-text="count(total)"></span></button>
+                            <template x-for="r in regionChips" :key="r.code">
+                              <button type="button" class="chip small" :aria-pressed="region === r.code" :title="'HUC-2 region ' + r.code + ' ' + r.name" @click="setRegion(r.code)"><span><b x-text="r.code"></b> <span x-text="r.name"></span></span> <span class="count" x-text="r.n"></span></button>
+                            </template>
+                          </div>
+                        </div>
+                        <div class="filter" x-show="variables.length > 1">
+                          <span class="filter-label">Explaining</span>
+                          <div class="chips">
+                            <template x-for="v in variables" :key="v.key">
+                              <button type="button" class="chip small" :aria-pressed="response === v.key" @click="setResponse(v.key)" x-text="v.label"></button>
+                            </template>
+                          </div>
+                        </div>
+                        <div class="filter" x-show="lags.length > 1">
+                          <span class="filter-label">Driver leads by</span>
+                          <div class="chips">
+                            <template x-for="l in lags" :key="l">
+                              <button type="button" class="chip small" :aria-pressed="lag === l" @click="setLag(l)" x-text="leadLabel(l)"></button>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+
+                      <template x-if="error"><div class="callout danger" x-text="error"></div></template>
+
+                      <div class="explore-bar">
+                        <p class="explore-summary" aria-live="polite">
+                          <span class="spinner" x-show="loading" aria-hidden="true"></span>
+                          <span x-text="summary || 'Loading the results…'"></span>
+                        </p>
+                        <div class="map-options" x-show="view === 'map'">
+                          <div class="segmented small" role="group" aria-label="Colour sites by">
+                            <button type="button" :aria-pressed="colour === 'scale'" @click="setColour('scale')">Scale</button>
+                            <button type="button" :aria-pressed="colour === 'threshold'" @click="setColour('threshold')">Above / below</button>
+                          </div>
+                          <label class="threshold" x-show="colour === 'threshold'">
+                            <span>at</span>
+                            <input class="input" type="number" step="any" inputmode="decimal" aria-label="Threshold"
+                                   :value="threshold ?? autoThreshold" @change="setThreshold($event.target.value)">
+                          </label>
+                          <label class="check" x-show="colour === 'scale'" title="Use one colour scale for every season and month, so maps can be compared">
+                            <input type="checkbox" :checked="lock" @change="setOption('lock', $event.target.checked)"> Same colours every season
+                          </label>
+                          <label class="check" title="Fill the HUC-2 regions that have sites">
+                            <input type="checkbox" :checked="shade" @change="setOption('shade', $event.target.checked)"> Shade regions
+                          </label>
+                        </div>
+                      </div>
+
+                      <div class="map-panel" x-show="view === 'map'">
+                        <div class="map-frame" :aria-busy="loading">
+                          <div id="explore-map" class="explore-map" role="img" :aria-label="mapLabel"></div>
+                        </div>
+                        <div class="legend" x-show="legend">
+                          <template x-if="legend && legend.kind === 'scale'">
+                            <div class="legend-scale">
+                              <span class="legend-title" x-text="legend.title"></span>
+                              <div class="legend-bar" :style="'background:' + legend.gradient"></div>
+                              <div class="legend-ticks"><span x-text="legend.low"></span><span x-text="legend.mid"></span><span x-text="legend.high"></span></div>
+                            </div>
+                          </template>
+                          <template x-if="legend && legend.kind === 'threshold'">
+                            <div class="legend-items">
+                              <template x-for="it in legend.items" :key="it.label">
+                                <span class="legend-item"><i class="dot" :style="'background:' + it.color"></i><span x-text="it.label"></span> <span class="count" x-text="it.n"></span></span>
+                              </template>
+                            </div>
+                          </template>
+                          <span class="legend-item" x-show="legend && legend.none"><i class="dot open"></i>No value <span class="count" x-text="legend && legend.none"></span></span>
+                        </div>
+                        <p class="xsmall faint map-note">
+                          <span x-show="note" x-text="note + ' '"></span>
+                          <span x-show="colour === 'scale'" x-text="legend && legend.locked ? 'Colours run from the 5th to the 95th percentile of every season and month.' : 'Colours run from the 5th to the 95th percentile; sites beyond take the end colours.'"></span>
+                          Click a site for its page.
+                        </p>
+                      </div>
+
+                      <div class="table-panel" x-show="view === 'table'">
+                        <div class="table-tools">
+                          <input class="input search" type="search" placeholder="Search by name, number, state or county" aria-label="Search sites" x-model.debounce.200ms="search">
+                          <span class="small muted" x-text="tableCount"></span>
+                          <a class="btn small" :href="tableCsv">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+                            CSV</a>
+                        </div>
+                        <div class="table-wrap explore-table">
+                          <table class="table">
+                            <thead>
+                              <tr>
+                                <template x-for="c in tableCols" :key="c.key">
+                                  <th :class="{ num: !c.text, current: c.current }" :aria-sort="sortState(c.key)">
+                                    <button type="button" class="sort" @click="sortBy(c.key)"><span x-text="c.label"></span><i aria-hidden="true" x-text="sortState(c.key) === 'ascending' ? '▲' : sortState(c.key) === 'descending' ? '▼' : ''"></i></button>
+                                  </th>
+                                </template>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <template x-for="r in visibleRows" :key="r.id">
+                                <tr class="clickable" @click="openSite(r.id)">
+                                  <td class="site-cell"><button type="button" class="link" @click.stop="openSite(r.id)" x-text="r.name"></button><div class="xsmall faint" x-text="'USGS ' + r.number"></div></td>
+                                  <template x-for="(v, j) in r.show" :key="j">
+                                    <td :class="{ num: !tableCols[j + 1].text, current: tableCols[j + 1].current }" x-text="v"></td>
+                                  </template>
+                                </tr>
+                              </template>
+                            </tbody>
+                          </table>
+                          <p class="muted small" style="padding: var(--sp-3)" x-show="!visibleRows.length && tableRows.length">No site matches “<span x-text="search"></span>”.</p>
+                        </div>
+                        <button type="button" class="btn small" x-show="!showAll && filteredRows.length > visibleRows.length" @click="showAll = true" x-text="'Show all ' + count(filteredRows.length)"></button>
+                      </div>
+
+                      <!-- The site page: opens over the study, from the map or the table. -->
+                      <dialog id="site-drawer" class="drawer" aria-labelledby="site-title" @close="closeSite()" @click="backdrop($event)">
+                        <div class="drawer-head">
+                          <div class="drawer-title">
+                            <p class="xsmall faint">Site</p>
+                            <h2 id="site-title" x-text="site ? site.name : siteError ? 'Site not found' : 'Loading…'"></h2>
+                            <p class="small muted" x-show="site" x-text="site && site.line"></p>
+                          </div>
+                          <button type="button" class="btn icon ghost" aria-label="Close" @click="closeDrawer()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                          </button>
+                        </div>
+                        <div class="drawer-body">
+                          <template x-if="siteLoading && !site"><p class="muted"><span class="spinner"></span> Loading the site…</p></template>
+                          <template x-if="siteError"><div class="callout danger" x-text="siteError"></div></template>
+                          <template x-if="site">
+                            <div class="stack">
+                              <div>
+                                <h3 class="drawer-h" x-text="periodLabel"></h3>
+                                <div class="tiles compact">
+                                  <template x-for="t in site.tiles" :key="t.label">
+                                    <div class="tile"><span class="label" x-text="t.label"></span><span class="value" x-text="t.value"></span><span class="xsmall faint" x-text="t.note"></span></div>
+                                  </template>
+                                </div>
+                              </div>
+                              <div>
+                                <h3 class="drawer-h">Across the year</h3>
+                                <p class="xsmall faint" x-text="info ? info.label + ', in each period. The larger dot is the one the map shows.' : ''"></p>
+                                <div id="site-periods" class="chart" style="height: 220px"></div>
+                              </div>
+                              <div>
+                                <h3 class="drawer-h">Daily values</h3>
+                                <p class="xsmall faint" x-text="site.seriesNote"></p>
+                                <p class="muted small" x-show="!site.hasDaily">No daily values after the study's data rules.</p>
+                                <div id="site-series" class="chart" x-show="site.hasDaily" :style="'height:' + site.seriesHeight + 'px'"></div>
+                              </div>
+                              <div x-show="drivers.length && site.hasDaily">
+                                <h3 class="drawer-h" x-text="cqTitle"></h3>
+                                <div class="chips" x-show="drivers.length > 1" style="margin-bottom: var(--sp-2)">
+                                  <template x-for="d in drivers" :key="d.key">
+                                    <button type="button" class="chip small" :aria-pressed="cqDriver === d.key" @click="setCqDriver(d.key)" x-text="d.label"></button>
+                                  </template>
+                                </div>
+                                <p class="xsmall faint">Each dot is a day with both values (the full record).</p>
+                                <div id="site-cq" class="chart" style="height: 300px"></div>
+                              </div>
+                              <div>
+                                <h3 class="drawer-h">Data quality</h3>
+                                <div class="table-wrap">
+                                  <table class="table">
+                                    <thead><tr><th>Variable</th><th>USGS codes</th><th class="num">Days</th><th>Record</th><th>Flagged (kept)</th><th>Left out</th></tr></thead>
+                                    <tbody>
+                                      <template x-for="q in site.quality" :key="q.key">
+                                        <tr><td x-text="q.label"></td><td x-text="q.codes"></td><td class="num" x-text="q.days"></td><td x-text="q.range"></td><td class="wrap" x-text="q.flagged"></td><td class="wrap" x-text="q.dropped"></td></tr>
+                                      </template>
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                              <div class="row" style="gap: var(--sp-2)">
+                                <a class="btn" :href="site.usgsUrl" target="_blank" rel="noopener">Open on USGS
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+                                <a class="btn" :href="site.dailyCsv">Daily values CSV</a>
+                              </div>
+                            </div>
+                          </template>
+                        </div>
+                      </dialog>
+                    </section>
 
                     <div class="card downloads">
                       <h3 style="margin:0">Download</h3>

@@ -307,6 +307,7 @@ class Builder:
                 "daily": data.daily,
                 "quality": data.report,
                 "results": results.table,
+                "codes": data.codes,
             },
             info,
         )

@@ -142,12 +142,31 @@ def test_build_a_study_and_read_its_results(api, fake_usgs):
     )
     body = summer.json()
     assert set(body["metric"]) == {"nmi", "mi"} and len(body["value"]) == 8  # 4 sites x 2
+    assert "period" not in body
+
+    every = api.get(  # one metric in every period: what keeps map colours fixed
+        f"/api/studies/{sid}/results",
+        params={"period": "all", "metric": "nmi", "driver": "streamflow", "lag": 0},
+    ).json()
+    assert len(set(every["period"])) == 17 and len(every["value"]) == 17 * 4
 
     swapped = api.get(f"/api/studies/{sid}/table", params={"response": "streamflow"}).json()
     assert "nmi_nitrate" in swapped and "nmi_streamflow" not in swapped
 
     daily = api.get(f"/api/studies/{sid}/sites/USGS-01000001/daily").json()
     assert len(daily["date"]) == 730 and len(daily["nitrate"]) == 730
+
+    assert table["codes_nitrate"][i] == "99133" and table["codes_streamflow"][i] == "00060"
+
+    site = api.get(f"/api/studies/{sid}/sites/USGS-01000001").json()
+    assert site["site"]["site_number"] == "01000001" and site["site"]["huc2"]
+    assert set(site["results"]["period"]) >= {"full", "summer", "january"}
+    assert set(site["quality"]["variable"]) == {"nitrate", "streamflow"}
+    assert len(site["daily"]["date"]) == 730
+    assert site["codes"] == {"variable": [], "code": [], "time": [], "value": []}  # one code
+    assert api.get(f"/api/studies/{sid}/sites/USGS-09999999").status_code == 404
+    bare = api.get(f"/api/studies/{sid}/sites/01000001").json()  # a bare USGS number works
+    assert bare["site"]["site_id"] == "USGS-01000001"
 
     quality = api.get(f"/api/studies/{sid}/quality").json()
     assert set(quality["variable"]) == {"nitrate", "streamflow"}

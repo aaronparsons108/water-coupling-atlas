@@ -2,13 +2,15 @@
 //
 //   #/                    your studies and the templates
 //   #/new                 build a new study (#/new?template=<id> starts from a template)
-//   #/study/<id>          a study: its build, results and downloads
+//   #/study/<id>          a study: its build, results and downloads; Explore keeps what
+//                         is shown after a "?" (period, region, measure, open site ...)
 //   #/study/<id>/edit     change a study
 //
-// Each screen is an Alpine.js component (home.js, builder.js, study.js); this file
-// registers them and keeps the route in a store. It must load before Alpine itself.
+// Each screen is an Alpine.js component (home.js, builder.js, study.js, explore.js); this
+// file registers them and keeps the route in a store. It must load before Alpine itself.
 
 import { builder } from "./builder.js";
+import { explore } from "./explore.js";
 import { home } from "./home.js";
 import { studyPage } from "./study.js";
 import { initThemeToggle } from "./theme.js";
@@ -22,7 +24,7 @@ export function parseRoute(hash) {
     if (parts[2] === "edit") {
       return { view: "builder", params: { ...params, id: parts[1] }, title: "Edit study" };
     }
-    return { view: "study", params: { id: parts[1] }, title: "Study" };
+    return { view: "study", params: { ...params, id: parts[1] }, title: "Study" };
   }
   return { view: "home", params: {}, title: "" };
 }
@@ -32,6 +34,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("home", home);
   Alpine.data("builder", builder);
   Alpine.data("studyPage", studyPage);
+  Alpine.data("explore", explore);
   Alpine.store("route", { view: "home", params: {}, key: 0 });
 
   const follow = () => {

@@ -189,16 +189,19 @@ def study_sites(study_id: str, request: Request) -> dict:
 def study_results(
     study_id: str,
     request: Request,
-    period: str = "full",
+    period: Annotated[str, Query(description="A period key, or `all` for every period.")] = "full",
     metric: Annotated[str | None, Query(description="Comma-separated, e.g. `median,nmi`.")] = None,
     response: str | None = None,
     driver: str | None = None,
     lag: int | None = None,
 ) -> dict:
-    """Result rows (long form), filtered. ``driver=""`` selects single-variable metrics."""
+    """Result rows (long form), filtered. ``driver=""`` selects single-variable metrics;
+    ``period=all`` returns every period (with a ``period`` column), which is what the map
+    needs to keep one colour scale across seasons."""
     _built(request, study_id)
     t = _store(request).frame(study_id, "results")
-    m = t["period"] == _check_period(period)
+    every = period == "all"
+    m = pd.Series(True, index=t.index) if every else t["period"] == _check_period(period)
     if metric:
         m &= t["metric"].isin([s.strip() for s in metric.split(",")])
     if response is not None:
@@ -207,7 +210,7 @@ def study_results(
         m &= t["driver"] == driver
     if lag is not None:
         m &= t["lag"] == lag
-    return columns(t[m].drop(columns="period"))
+    return columns(t[m] if every else t[m].drop(columns="period"))
 
 
 @router.get("/studies/{study_id}/table")
@@ -250,17 +253,54 @@ def study_quality(study_id: str, request: Request) -> dict:
     return columns(_store(request).frame(study_id, "quality"))
 
 
+def _site_id(site_id: str) -> str:
+    """Accept a bare USGS site number (03159500) as well as the API's id (USGS-03159500)."""
+    return site_id if "-" in site_id else f"USGS-{site_id}"
+
+
+@router.get("/studies/{study_id}/sites/{site_id}")
+def site_detail(study_id: str, site_id: str, request: Request) -> dict:
+    """Everything the site page shows: where the site is; its metrics for every period,
+    ordering and lag; each variable's data quality; its daily values; and, where a
+    variable combines several USGS codes, each code's own daily series."""
+    _built(request, study_id)
+    site_id = _site_id(site_id)
+    store = _store(request)
+    sites = store.frame(study_id, "sites")
+    row = sites[sites["site_id"] == site_id]
+    if row.empty:
+        raise HTTPException(404, f"{site_id} is not one of this study's sites.")
+    site = {k: v[0] for k, v in columns(row).items()}
+
+    results = store.frame(study_id, "results")
+    quality = store.frame(study_id, "quality")
+    codes = store.frame(study_id, "codes")
+    return {
+        "site": site,
+        "results": columns(results[results["site_id"] == site_id].drop(columns="site_id")),
+        "quality": columns(quality[quality["site_id"] == site_id].drop(columns="site_id")),
+        "daily": _daily_wide(store.frame(study_id, "daily"), site_id),
+        "codes": columns(codes[codes["site_id"] == site_id].drop(columns="site_id")),
+    }
+
+
+def _daily_wide(d: pd.DataFrame, site_id: str) -> dict:
+    d = d[d["site_id"] == site_id]
+    if d.empty:
+        return {"date": []}
+    wide = d.pivot_table(index="time", columns="variable", values="value", observed=True)
+    return columns(wide.reset_index().rename(columns={"time": "date"}))
+
+
 @router.get("/studies/{study_id}/sites/{site_id}/daily")
 def site_daily(study_id: str, site_id: str, request: Request) -> dict:
     """One site's daily values, one column per variable (for the site's time series)."""
     _built(request, study_id)
-    d = _store(request).frame(study_id, "daily")
-    d = d[d["site_id"] == site_id]
-    if d.empty:
+    site_id = _site_id(site_id)
+    wide = _daily_wide(_store(request).frame(study_id, "daily"), site_id)
+    if not wide["date"]:
         raise HTTPException(404, f"No daily values for {site_id} in this study.")
-    wide = d.pivot_table(index="time", columns="variable", values="value", observed=True)
-    wide = wide.reset_index().rename(columns={"time": "date"})
-    return {"site_id": site_id, **columns(wide)}
+    return {"site_id": site_id, **wide}
 
 
 # -- exports --------------------------------------------------------------------------------
@@ -302,6 +342,7 @@ def export_daily(study_id: str, request: Request, site: str | None = None) -> Re
     study, info = _built(request, study_id)
     d = _store(request).frame(study_id, "daily")
     if site:
+        site = _site_id(site)
         d = d[d["site_id"] == site]
     wide = (
         d.pivot_table(index=["site_id", "time"], columns="variable", values="value", observed=True)

@@ -41,11 +41,11 @@ def site_table(
     variables: list[str],
     lag: int = 0,
 ) -> pd.DataFrame:
-    """One row per site for one period: location, each variable's median/days/coverage,
-    and for each driver of ``response`` its paired days, MI and normalized MI (with the
-    reason when a value is missing).
+    """One row per site for one period: location, the USGS codes each variable uses
+    there, each variable's median/days/coverage, and for each driver of ``response`` its
+    paired days, MI and normalized MI (with the reason when a value is missing).
 
-    Columns are ``median_<variable>`` and ``nmi_<driver>`` etc.
+    Columns are ``codes_<variable>``, ``median_<variable>``, ``nmi_<driver>`` etc.
     """
     r = results[results["period"] == period]
     out = sites[[c for c in SITE_COLUMNS if c in sites.columns]].set_index("site_id")
@@ -57,6 +57,10 @@ def site_table(
         observed=True,
         aggfunc="first",
     )
+    by_site = sites.set_index("site_id")
+    for v in variables:  # research figure 21: which codes each site has
+        if f"{v}__codes" in by_site.columns:
+            out[f"codes_{v}"] = by_site[f"{v}__codes"].reindex(out.index)
     for v in variables:
         for m in VARIABLE_METRICS:
             col = (m, v)
