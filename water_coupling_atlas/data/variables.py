@@ -64,9 +64,36 @@ class CleaningRules:
 def _flags(qualifier: pd.Series, *flags: str) -> list[np.ndarray]:
     """For each flag, does the row's comma-separated qualifier list (``"ESTIMATED,ICE"``)
     contain it. Worked out once per distinct list (there are only a few dozen)."""
-    codes, uniques = pd.factorize(qualifier.fillna("").astype(str))
+    codes, uniques = pd.factorize(qualifier)  # no value -> code -1 -> the trailing False
     sets = [{f.strip() for f in str(u).split(",")} for u in uniques]
     return [np.array([flag in s for s in sets] + [False], dtype=bool)[codes] for flag in flags]
+
+
+_DAY_OFFSET = 100_000  # days before 1970 stay positive (back to the 1690s)
+_DAY_BITS = 20
+
+
+def daily_mean(site: pd.Series, time: pd.Series, value: pd.Series) -> pd.DataFrame:
+    """Mean ``value`` per (site, day) -> site_id, time, value.
+
+    Grouping by one integer per site-day is several times faster than grouping by a
+    category and a timestamp, and it is still pandas' own (compensated) mean.
+    """
+    site = site.astype("category")
+    codes = site.cat.codes.to_numpy().astype(np.int64)
+    days = time.to_numpy().astype("datetime64[D]").astype(np.int64) + _DAY_OFFSET
+    key = (codes << _DAY_BITS) | days
+    means = pd.Series(value.to_numpy(dtype=float)).groupby(key).mean()
+    k = means.index.to_numpy()
+    return pd.DataFrame(
+        {
+            "site_id": pd.Categorical.from_codes(k >> _DAY_BITS, categories=site.cat.categories),
+            "time": ((k & ((1 << _DAY_BITS) - 1)) - _DAY_OFFSET)
+            .astype("datetime64[D]")
+            .astype("datetime64[us]"),
+            "value": means.to_numpy(),
+        }
+    )
 
 
 def flow_for_conversion(rows: pd.DataFrame) -> pd.Series:
@@ -74,7 +101,8 @@ def flow_for_conversion(rows: pd.DataFrame) -> pd.Series:
     00060 series that day, whatever their qualifiers (as in the study)."""
     q = rows.loc[(rows["code"] == STREAMFLOW) & rows["value"].notna(), ["site_id", "time", "value"]]
     q = q.loc[~q["value"].isin([-999999.0, -99999.0])]
-    return q.groupby(["site_id", "time"], observed=True)["value"].mean()
+    d = daily_mean(q["site_id"], q["time"], q["value"])
+    return d.set_index(["site_id", "time"])["value"]
 
 
 def build_variable(
@@ -100,7 +128,7 @@ def build_variable(
     lessthan, greaterthan, estimated = _flags(
         r["qualifier"], "LESSTHAN", "GREATERTHAN", "ESTIMATED"
     )
-    provisional = r["approval"].fillna("").astype(str).eq("Provisional").to_numpy()
+    provisional = (r["approval"] == "Provisional").to_numpy(dtype=bool, na_value=False)
 
     drop(np.isnan(value) | np.isin(value, rules.sentinels), "no_value")
     if rules.approval == "approved":
@@ -154,7 +182,7 @@ def build_variable(
     )
     good = r.loc[kept]
     daily = (
-        good.groupby(["site_id", "time"], as_index=False, observed=True)["value"].mean()
+        daily_mean(good["site_id"], good["time"], good["value"])
         if not good.empty
         else pd.DataFrame({"site_id": [], "time": pd.Series(dtype="datetime64[us]"), "value": []})
     )
@@ -234,9 +262,27 @@ def build_daily(
 ) -> DailyData:
     """Daily series for ``variables`` from the cached values of the ``selected`` series
     (which must include streamflow at the sites when a variable converts loads)."""
-    rows = cache.read(selected["series_id"], start, end).merge(
-        selected[["series_id", "site_id", "code"]], on="series_id"
-    )
+    rows = cache.read(selected["series_id"], start, end)
+    # Each row's site and code, looked up through its series (a category: ~400 values).
+    meta = selected.drop_duplicates("series_id").set_index("series_id")
+    series = rows["series_id"].astype("category")
+    for col in ("site_id", "code"):
+        per_category = meta[col].reindex(series.cat.categories.astype(str))
+        labels = pd.Index(per_category.dropna().unique())
+        codes = labels.get_indexer(per_category)[series.cat.codes.to_numpy()]
+        rows[col] = pd.Categorical.from_codes(codes, categories=labels)
+    return build_from_rows(rows[rows["site_id"].notna()], variables, plans, rules)
+
+
+def build_from_rows(
+    rows: pd.DataFrame,
+    variables: list[Variable],
+    plans: dict[str, UnitPlan],
+    rules: CleaningRules,
+) -> DailyData:
+    """Daily series from rows shaped like the cache's (site_id, code, series_id, time,
+    value, approval, qualifier), wherever they came from."""
+    rows = rows.copy()
     for col in ("series_id", "site_id", "code"):  # categories: grouping 1M+ rows stays fast
         rows[col] = rows[col].astype("category")
     flow = None

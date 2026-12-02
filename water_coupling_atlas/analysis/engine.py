@@ -60,6 +60,9 @@ COLUMNS = ["period", "site_id", "metric", "response", "driver", "lag", "value", 
 @dataclass(frozen=True)
 class EngineSettings:
     min_paired_days: int = mi_mod.MIN_PAIRED_DAYS
+    # Seasons and months only; None = the same as min_paired_days. The published season
+    # and month tables used 15 (nitro/seasonal_site_analysis.py), the full record 30.
+    min_paired_days_seasons_months: int | None = None
     neighbors: int = mi_mod.NEIGHBORS
     random_state: int = mi_mod.RANDOM_STATE
     bins: int = nmi_mod.BINS
@@ -74,8 +77,16 @@ class EngineSettings:
             "nmi_estimator": "equal-count bins + permutation-null debias, seed md5(site)",
         }
 
+    def minimum(self, period: Period) -> int:
+        """Paired days needed for MI and normalized MI in ``period``."""
+        if period.kind in ("season", "month") and self.min_paired_days_seasons_months:
+            return self.min_paired_days_seasons_months
+        return self.min_paired_days
 
-STUDY_SETTINGS = EngineSettings(constant_series="zero")
+
+# The published study's choices, for parity: constant series score 0, and seasons
+# and months needed 15 paired days.
+STUDY_SETTINGS = EngineSettings(constant_series="zero", min_paired_days_seasons_months=15)
 
 
 @dataclass
@@ -161,19 +172,18 @@ def site_rows(
                     x = (lagged[(d, lag)] if lag else values[d])[in_period]
                     ok = ~np.isnan(y) & ~np.isnan(x)
                     rows.extend(
-                        _pair_rows(
-                            y[ok], x[ok], period.key, site_id, r, d, lag, seed, zero, settings
-                        )
+                        _pair_rows(y[ok], x[ok], period, site_id, r, d, lag, seed, zero, settings)
                     )
     return rows
 
 
-def _pair_rows(y, x, key, site_id, r, d, lag, seed, zero, settings):
+def _pair_rows(y, x, period, site_id, r, d, lag, seed, zero, settings):
     """Metrics for response values ``y`` and driver values ``x`` (paired, finite)."""
     n = len(y)
+    key = period.key
     out = [_row(key, site_id, "paired_days", r, d, lag, float(n), n)]
     names = [m for m in PAIR_METRICS[1:] if settings.uncorrected_nmi or not m.startswith("nmi_fd")]
-    if n < max(2, settings.min_paired_days):
+    if n < max(2, settings.minimum(period)):
         out += [_row(key, site_id, m, r, d, lag, np.nan, n, "too_few_paired_days") for m in names]
         return out
     constant = mi_mod.is_constant(x) or mi_mod.is_constant(y)

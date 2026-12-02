@@ -196,10 +196,9 @@ class DailyCache:
         if end is not None:
             upper = ds.field("time") <= pa.scalar(pd.Timestamp(end), type=pa.timestamp("us"))
             flt = upper if flt is None else (flt & upper)
-        df = dataset.to_table(filter=flt).to_pandas()
-        for col in ("series_id", "approval", "qualifier"):
-            df[col] = df[col].astype("object")
-        return df
+        # Text columns arrive as categories: a few hundred distinct values over a million
+        # rows, so grouping and comparing them stays fast.
+        return dataset.to_table(filter=flt).to_pandas(strings_to_categorical=True)
 
     def fetched_at(self, series_ids: Iterable[str]) -> tuple[str, str] | None:
         """Oldest sync time and newest fetch time among ``series_ids`` (for provenance)."""

@@ -1,0 +1,13 @@
+site_no,site_export_id,location_type,huc2,huc2_region_name,station_nm,dec_lat_va,dec_long_va,median_00060_Mean_november,n_flow_obs_november,median_no3no2_november,n_combined_days_november,mutual_information_november,n_paired_days_november
+1408500,1,Mid Atlantic,2,Mid Atlantic Region,Toms River near Toms River NJ,39.98638889,-74.2233333,147.0,540.0,0.99,39.0,0.7079313992878884,39.0
+2248380,12,Florida,3,South Atlantic-Gulf Region,"HAULOVER CANAL NEAR MIMS,FL",28.73638079,-80.754773,-1195.0,536.0,0.04,37.0,0.0,37.0
+2358795,34,Florida,3,South Atlantic-Gulf Region,"JACKSON BLUE SPRING NR MARIANNA, FL",30.79046943,-85.1407611,102.65,60.0,3.62,205.0,,
+3159500,35,Midwest,5,Ohio Region,Hocking River at Athens OH,39.32896188,-82.0876439,208.0,1078.0,0.7870774819299766,120.0,0.6903920632424518,120.0
+3245500,37,Midwest,5,Ohio Region,Little Miami River at Milford OH,39.17144887,-84.2979933,443.0,1080.0,1.834738043845324,150.0,0.26934190663039237,150.0
+3339000,44,Midwest,5,Ohio Region,"VERMILION RIVER NEAR DANVILLE, IL",40.1010833,-87.5976111,255.0,1080.0,4.103561428690723,251.0,0.48430492681196613,251.0
+4191058,87,Midwest,4,Great Lakes Region,Little Auglaize River at Melrose OH,41.09194444,-84.4075,21.35,604.0,4.5797263936140125,270.0,0.4669839249291088,269.0
+5418400,96,Midwest,7,Upper Mississippi Region,"North Fork Maquoketa River near Fulton, IA",42.1643333,-90.7293333,294.0,1066.0,5.908441933532385,41.0,0.4839702454765562,41.0
+5420500,98,Midwest,7,Upper Mississippi Region,"Mississippi River at Clinton, IA",41.78058635,-90.252073,43350.0,540.0,2.7,97.0,1.2376087334202186,97.0
+5465500,116,Midwest,7,Upper Mississippi Region,"Iowa River at Wapello, IA",41.1780861,-91.1820917,4550.0,1080.0,4.710251270321223,309.0,1.0443235184869382,309.0
+6796500,148,Midwest,10,Missouri Region,"Platte River near Leshara, Nebr.",41.32,-96.4038889,4715.0,540.0,0.951,25.0,0.06948116714801289,25.0
+7055814,164,Midwest,11,Arkansas-White-Red Region,"Big Creek at Carver, AR",35.97896536,-93.0435069,,,0.10250000000000001,90.0,,

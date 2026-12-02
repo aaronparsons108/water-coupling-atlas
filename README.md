@@ -55,6 +55,15 @@ USGS_API_KEY=your-key
 
 If USGS does say "slow down", the app stops asking until USGS allows it again and tells you when that will be. Asking again early would only extend the wait.
 
+## How we know the numbers are right
+Water Coupling Atlas is checked against the published nitrate study it grew out of. Given that study's own April 2026 downloads, it reproduces **all 16,091 published numbers** to within floating-point rounding: median streamflow, median nitrate, day counts, paired days and mutual information for 169 sites in the full record, every season and every month; dissolved oxygen; and normalized mutual information, both bias-corrected and uncorrected.
+
+- Every commit runs this check on twelve representative sites (`tests/test_research_parity.py`).
+- The full check needs the study's files: `.venv\Scripts\python.exe scripts\research_parity.py offline --nitro-research <path>`.
+- `... research_parity.py live --nitro-research <path>` rebuilds the study from today's USGS data through the app itself and reports how close it comes; the differences are USGS revisions since April.
+
+The study made two choices the app reproduces only in its "published study" settings: seasons and months needed 15 paired days for mutual information (the full record 30), and a series that never changes scored a mutual information of 0. By default the app asks for 30 paired days everywhere and leaves a constant series without a value, saying why.
+
 ## Development
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt

@@ -1,0 +1,13 @@
+site_no,site_export_id,location_type,huc2,huc2_region_name,station_nm,dec_lat_va,dec_long_va,median_00060_Mean_summer,n_flow_obs_summer,median_no3no2_summer,n_combined_days_summer,mutual_information_summer,n_paired_days_summer
+1408500,1,Mid Atlantic,2,Mid Atlantic Region,Toms River near Toms River NJ,39.98638889,-74.2233333,124.0,1656,0.68,147,1.0032065589727073,147.0
+2248380,12,Florida,3,South Atlantic-Gulf Region,"HAULOVER CANAL NEAR MIMS,FL",28.73638079,-80.754773,677.0,1557,0.04,94,0.0,92.0
+2358795,34,Florida,3,South Atlantic-Gulf Region,"JACKSON BLUE SPRING NR MARIANNA, FL",30.79046943,-85.1407611,159.0,225,3.63,665,,
+3159500,35,Midwest,5,Ohio Region,Hocking River at Athens OH,39.32896188,-82.0876439,320.5,3312,0.8520820035047413,460,0.21422983839479715,460.0
+3245500,37,Midwest,5,Ohio Region,Little Miami River at Milford OH,39.17144887,-84.2979933,540.0,3312,2.013440518667938,552,0.15725092063537316,552.0
+3339000,44,Midwest,5,Ohio Region,"VERMILION RIVER NEAR DANVILLE, IL",40.1010833,-87.5976111,402.5,3312,4.40593435826022,825,0.5376778960452828,825.0
+4191058,87,Midwest,4,Great Lakes Region,Little Auglaize River at Melrose OH,41.09194444,-84.4075,49.7,1946,1.8729109508180748,920,0.19268022745673985,920.0
+5418400,96,Midwest,7,Upper Mississippi Region,"North Fork Maquoketa River near Fulton, IA",42.1643333,-90.7293333,416.0,3310,5.848155707695272,272,0.9466507684641088,272.0
+5420500,98,Midwest,7,Upper Mississippi Region,"Mississippi River at Clinton, IA",41.78058635,-90.252073,68050.0,1656,2.39,481,0.6663245932230342,481.0
+5465500,116,Midwest,7,Upper Mississippi Region,"Iowa River at Wapello, IA",41.1780861,-91.1820917,11750.0,3312,5.377378568780125,1353,0.8942081637271708,1353.0
+6796500,148,Midwest,10,Missouri Region,"Platte River near Leshara, Nebr.",41.32,-96.4038889,4300.0,1656,0.5,839,0.2424119531960507,839.0
+7055814,164,Midwest,11,Arkansas-White-Red Region,"Big Creek at Carver, AR",35.97896536,-93.0435069,21.25,92,0.1095,98,,9.0

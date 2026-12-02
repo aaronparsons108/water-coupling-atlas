@@ -1,0 +1,13 @@
+site_no,site_export_id,location_type,huc2,huc2_region_name,station_nm,dec_lat_va,dec_long_va,median_00060_Mean_september,n_flow_obs_september,median_no3no2_september,n_combined_days_september,mutual_information_september,n_paired_days_september
+1408500,1,Mid Atlantic,2,Mid Atlantic Region,Toms River near Toms River NJ,39.98638889,-74.2233333,102.0,540,0.84,78.0,0.8131329057501895,78.0
+2248380,12,Florida,3,South Atlantic-Gulf Region,"HAULOVER CANAL NEAR MIMS,FL",28.73638079,-80.754773,-420.5,510,0.04,57.0,0.0,32.0
+2358795,34,Florida,3,South Atlantic-Gulf Region,"JACKSON BLUE SPRING NR MARIANNA, FL",30.79046943,-85.1407611,132.0,60,3.64,199.0,,
+3159500,35,Midwest,5,Ohio Region,Hocking River at Athens OH,39.32896188,-82.0876439,119.0,1080,0.6246028347400643,150.0,0.5444771292663955,150.0
+3245500,37,Midwest,5,Ohio Region,Little Miami River at Milford OH,39.17144887,-84.2979933,211.0,1080,2.2754539801786255,180.0,0.5638152078390295,180.0
+3339000,44,Midwest,5,Ohio Region,"VERMILION RIVER NEAR DANVILLE, IL",40.1010833,-87.5976111,105.5,1080,2.318469299835729,240.0,0.21444956227592815,240.0
+4191058,87,Midwest,4,Great Lakes Region,Little Auglaize River at Melrose OH,41.09194444,-84.4075,16.6,654,0.4719891755523056,300.0,0.29088775829446334,300.0
+5418400,96,Midwest,7,Upper Mississippi Region,"North Fork Maquoketa River near Fulton, IA",42.1643333,-90.7293333,288.5,1080,5.293179209273699,90.0,0.6903147368741838,90.0
+5420500,98,Midwest,7,Upper Mississippi Region,"Mississippi River at Clinton, IA",41.78058635,-90.252073,40600.0,540,1.6,143.0,0.8674089065863506,143.0
+5465500,116,Midwest,7,Upper Mississippi Region,"Iowa River at Wapello, IA",41.1780861,-91.1820917,4790.0,1080,1.2218523093778122,441.0,1.0896516466490382,441.0
+6796500,148,Midwest,10,Missouri Region,"Platte River near Leshara, Nebr.",41.32,-96.4038889,3340.0,540,0.5,254.0,0.14735102580136594,254.0
+7055814,164,Midwest,11,Arkansas-White-Red Region,"Big Creek at Carver, AR",35.97896536,-93.0435069,12.3,30,0.050699999999999995,60.0,0.5681188998222848,30.0
