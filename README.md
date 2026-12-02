@@ -8,12 +8,14 @@ Pick what you want to explain and what might explain it: nitrate and streamflow,
 
 It grew out of research with Dr. Peishi Jiang (University of Alabama, Civil, Construction and Environmental Engineering) on the coupling of streamflow and nitrate across the conterminous US. There, every map and scatter plot took its own Python script. Water Coupling Atlas turns that workflow into a few clicks, and is checked against the published results.
 
-> **Status: version 2 is being rebuilt** (and renamed from *USGS Water Explorer*). The first version (a Django app) is preserved at the git tag `v1-django`. Version 2 runs on the modern [USGS Water Data API](https://api.waterdata.usgs.gov/docs/), because the legacy WaterServices that v1 used shuts down on 22 February 2027. So far: the server, the USGS data client, parameter-code search (try <http://127.0.0.1:8765/api/parameters?q=nitrate>) and live site discovery (`POST /api/discover`; try it from <http://127.0.0.1:8765/api/docs>). Downloads, the analysis and the screens arrive over the next commits.
+> **Status: version 2 is being rebuilt** (and renamed from *USGS Water Explorer*). The first version (a Django app) is preserved at the git tag `v1-django`. Version 2 runs on the modern [USGS Water Data API](https://api.waterdata.usgs.gov/docs/), because the legacy WaterServices that v1 used shuts down on 22 February 2027. So far: the server, the USGS data client, parameter-code search (try <http://127.0.0.1:8765/api/parameters?q=nitrate>) live site discovery (`POST /api/discover`; try it from <http://127.0.0.1:8765/api/docs>), and the data layer behind building a study: a shared download cache, unit conversion and data-quality rules (try <http://127.0.0.1:8765/api/variables/presets>). The analysis and the screens arrive over the next commits.
 
 ## What it does
 - **Any variables.** Search USGS parameter codes by name or number, and group several codes into one variable (for example six nitrate + nitrite codes, with loads converted to mg/L as N).
 - **Every site at once.** The sites that measure all your variables appear on a map as you choose, before anything downloads.
 - **The analysis researchers actually run.** Per-site medians, mutual information, and bias-corrected normalized mutual information, for the full record, each season, each month, or a custom range. Results are grouped by HUC-2 region, and watershed factors from GAGES-III can be layered on.
+- **Clear data rules.** Choose whether provisional, estimated and below-reporting-limit values count, and see for every site how many values each rule left out.
+- **Gentle on USGS.** Daily data is downloaded once into a cache that every study shares; a whole study takes about 30 requests, and bringing it up to date fetches only the values USGS has changed since (a few requests).
 - **Research-ready output.** Maps, scatter plots, box plots and tables, exported as PNG, SVG and CSV, with the study's rules and data provenance written into every file.
 
 ## Quick start

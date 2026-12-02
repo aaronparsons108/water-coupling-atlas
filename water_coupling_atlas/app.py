@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .api import discover, parameters
+from .api import discover, parameters, variables
 from .settings import Settings
 from .settings import settings as default_settings
 from .usgs.client import RateLimited, UsgsError, UsgsUnavailable, WaterDataClient
@@ -80,6 +80,7 @@ def create_app(
 
     app.include_router(parameters.router)
     app.include_router(discover.router)
+    app.include_router(variables.router)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
 
     @app.get("/", include_in_schema=False)

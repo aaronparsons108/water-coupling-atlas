@@ -1,0 +1,65 @@
+{
+  "_about": "Ready-made variables for the study builder. codes: USGS parameter codes combined into one daily value (mean of the day's values after unit conversion). valid_range: plausible values in the variable's unit; values outside are left out (null = no limit). Ranges come only from the research or from physical definitions; anything else is left to the researcher.",
+  "nitrate_nitrite": {
+    "label": "Nitrate + nitrite",
+    "codes": ["99133", "00631", "00630", "91049", "91061", "83554"],
+    "description": "NO3+NO2 as N: in-situ sensor, filtered and unfiltered samples, and loads converted with streamflow. The published study's variable.",
+    "valid_range": null
+  },
+  "streamflow": {
+    "label": "Streamflow",
+    "codes": ["00060"],
+    "description": "Discharge, daily mean. Can be negative at tidal and backwater sites.",
+    "valid_range": null
+  },
+  "dissolved_oxygen": {
+    "label": "Dissolved oxygen",
+    "codes": ["00300"],
+    "description": "Dissolved oxygen concentration.",
+    "valid_range": [0, 25],
+    "valid_range_source": "the published study's dissolved-oxygen rule (0-25 mg/L)"
+  },
+  "water_temperature": {
+    "label": "Water temperature",
+    "codes": ["00010", "00011"],
+    "description": "Water temperature; Fahrenheit records are converted to Celsius.",
+    "valid_range": null
+  },
+  "specific_conductance": {
+    "label": "Specific conductance",
+    "codes": ["00095"],
+    "description": "Specific conductance at 25 degrees C.",
+    "valid_range": null
+  },
+  "ph": {
+    "label": "pH",
+    "codes": ["00400"],
+    "description": "pH, standard units.",
+    "valid_range": [0, 14],
+    "valid_range_source": "the pH scale"
+  },
+  "turbidity": {
+    "label": "Turbidity",
+    "codes": ["63680"],
+    "description": "Turbidity, formazin nephelometric units (FNU).",
+    "valid_range": null
+  },
+  "phosphorus": {
+    "label": "Total phosphorus",
+    "codes": ["00665"],
+    "description": "Phosphorus, unfiltered, as P.",
+    "valid_range": null
+  },
+  "gage_height": {
+    "label": "Gage height",
+    "codes": ["00065"],
+    "description": "Water surface height above the gage datum.",
+    "valid_range": null
+  },
+  "groundwater_level": {
+    "label": "Groundwater level",
+    "codes": ["72019"],
+    "description": "Depth to water below land surface, at wells.",
+    "valid_range": null
+  }
+}

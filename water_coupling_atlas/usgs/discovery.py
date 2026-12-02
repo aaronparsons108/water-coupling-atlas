@@ -27,6 +27,7 @@ from itertools import groupby
 import numpy as np
 import pandas as pd
 
+from ..intervals import intersect, union
 from .locations import SITE_GROUPS, LocationStore, site_number
 from .regions import CONUS, HUC2_NAMES, STATES, STUDY_STATES
 from .series import SeriesCatalog
@@ -36,7 +37,6 @@ OVERLAP_STEPS = (0, 30, 365, 5 * 365, 10 * 365)
 # The published study dropped site numbers this long (its stand-in for wells).
 STUDY_LONG_SITE_NUMBER = 15
 NITRATE_CODES = ("99133", "00631", "00630", "91049", "91061", "83554")
-_AREA_FILTERS = ("scope", "state", "huc2", "group", "rule")
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,9 @@ class Variable:
     key: str
     label: str
     codes: tuple[str, ...]
+    # Plausible values (low, high; either may be None). Values outside are dropped when
+    # daily series are built; discovery ignores it.
+    valid_range: tuple[float | None, float | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -125,30 +128,6 @@ def published_study_query() -> DiscoveryQuery:
 
 
 # -- record overlap -----------------------------------------------------------------------
-def _union(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Merge inclusive day intervals; touching ones (end + 1 == begin) join."""
-    merged: list[tuple[int, int]] = []
-    for b, e in sorted(intervals):
-        if merged and b <= merged[-1][1] + 1:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
-        else:
-            merged.append((b, e))
-    return merged
-
-
-def _intersect(a: list[tuple[int, int]], b: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    out, i, j = [], 0, 0
-    while i < len(a) and j < len(b):
-        lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
-        if lo <= hi:
-            out.append((lo, hi))
-        if a[i][1] < b[j][1]:
-            i += 1
-        else:
-            j += 1
-    return out
-
-
 def record_overlap(series: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     """Per site: the days on which a series of every variable in ``keys`` exists.
 
@@ -174,8 +153,8 @@ def record_overlap(series: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
             per_var.setdefault(r.var, []).append((r.b, r.e))
         common: list[tuple[int, int]] | None = None
         for key in keys:
-            spans = _union(per_var.get(key, []))
-            common = spans if common is None else _intersect(common, spans)
+            spans = union(per_var.get(key, []))
+            common = spans if common is None else intersect(common, spans)
         common = common or []
         days = sum(e - b + 1 for b, e in common)
         rows.append(

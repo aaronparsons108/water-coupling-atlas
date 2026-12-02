@@ -8,12 +8,11 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 import pytest
 
+from water_coupling_atlas.intervals import intersect, length, subtract, union
 from water_coupling_atlas.usgs.discovery import (
     Area,
     DiscoveryQuery,
     Variable,
-    _intersect,
-    _union,
     discover,
     published_study_query,
 )
@@ -240,10 +239,15 @@ def test_the_bundled_snapshot_is_used_before_the_api(tmp_path, usgs_client, fake
 
 
 # -- small pieces ---------------------------------------------------------------------------
-def test_interval_union_and_intersection():
-    assert _union([(5, 9), (1, 3), (4, 4), (12, 15)]) == [(1, 9), (12, 15)]
-    assert _intersect([(1, 9), (12, 15)], [(3, 13)]) == [(3, 9), (12, 13)]
-    assert _intersect([(1, 2)], [(3, 4)]) == []
+def test_intervals():
+    assert union([(5, 9), (1, 3), (4, 4), (12, 15)]) == [(1, 9), (12, 15)]
+    assert intersect([(1, 9), (12, 15)], [(3, 13)]) == [(3, 9), (12, 13)]
+    assert intersect([(1, 2)], [(3, 4)]) == []
+    assert subtract((1, 20), [(3, 5), (8, 8), (19, 30)]) == [(1, 2), (6, 7), (9, 18)]
+    assert subtract((1, 5), []) == [(1, 5)]
+    assert subtract((3, 4), [(1, 10)]) == []
+    assert subtract((5, 9), [(1, 2), (12, 13)]) == [(5, 9)]
+    assert length([(1, 2), (6, 7), (9, 18)]) == 14
 
 
 def test_series_dates_are_local_calendar_dates():

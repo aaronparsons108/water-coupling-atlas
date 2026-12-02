@@ -16,7 +16,7 @@ env/
 .env
 
 # Runtime data: the shared USGS series cache and your studies
-data/
+/data/
 
 # Editors, tools, OS
 .vscode/
