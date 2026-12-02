@@ -22,8 +22,8 @@ Requires Python 3.12 or newer.
 
 **Windows (PowerShell)**
 ```powershell
-git clone https://github.com/aaronparsons108/USGS-water-explorer
-cd USGS-water-explorer
+git clone https://github.com/aaronparsons108/water-coupling-atlas
+cd water-coupling-atlas
 py -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -m water_coupling_atlas
@@ -31,8 +31,8 @@ py -m venv .venv
 
 **macOS / Linux**
 ```bash
-git clone https://github.com/aaronparsons108/USGS-water-explorer
-cd USGS-water-explorer
+git clone https://github.com/aaronparsons108/water-coupling-atlas
+cd water-coupling-atlas
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m water_coupling_atlas

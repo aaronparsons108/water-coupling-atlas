@@ -21,7 +21,7 @@ dependencies = [
 dev = ["pytest>=9", "ruff>=0.17"]
 
 [project.urls]
-Repository = "https://github.com/aaronparsons108/USGS-water-explorer"
+Repository = "https://github.com/aaronparsons108/water-coupling-atlas"
 
 [tool.setuptools]
 packages = ["water_coupling_atlas"]
