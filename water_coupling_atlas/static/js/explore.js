@@ -1,6 +1,9 @@
-// Explore: a built study's results on a map or in a table, for any period, region and
-// measure, and a page for each site. Everything chosen is kept in the address (after the
-// "?"), so a view can be bookmarked or shared and comes back as it was.
+// Explore: a built study's results for any period, region and measure, six ways: a map;
+// one measure against another (Compare); a measure's spread by region or state (Spread);
+// season against season, through the year, and every pair in every period (Seasons); when
+// the data overlap (Coverage); and a table. Plus a page for each site. Everything chosen is
+// kept in the address (after the "?"), so a view can be bookmarked or shared and comes
+// back as it was.
 
 import { api } from "./api.js";
 import { drawPeriods, drawScatter, drawSeries, purge, seriesColors, seriesLog } from "./charts.js";
@@ -16,6 +19,15 @@ import {
   regionBounds,
   token,
 } from "./map.js";
+import { drawCompare, drawCoverage, drawPairs, drawProfile, drawSpread } from "./plots.js";
+import { aboveLine, allPositive, boxStats, missing, quantile, sortedValues, spearman, wantsLog } from "./stats.js";
+
+const VIEWS = ["map", "compare", "spread", "seasons", "coverage", "table"];
+const GROUPS = { region: ["region", "regions"], subregion: ["subregion", "subregions"], state: ["state", "states"] };
+// A measure's key is its metric then the variable (median_streamflow) or, for a pair, the
+// driver (nmi_streamflow). Longer prefixes first: "paired_days_" before "days_".
+const PAIR_PREFIXES = ["paired_days_", "nmi_fd_", "nmi_p_", "nmi_", "mi_"];
+const PAIR_KIND = { nmi: "nmi", mi: "nmi", nmi_fd: "nmi", nmi_p: "p", paired_days: "days" };
 
 const SEASONS = [
   ["full", "Full record"],
@@ -115,12 +127,22 @@ function withUnit(m, v) {
   return m.kind === "level" && s !== "–" && m.unit ? `${s} ${m.unit}` : s;
 }
 
-export function quantile(sorted, p) {
-  if (!sorted.length) return null;
-  const x = p * (sorted.length - 1);
-  const i = Math.floor(x);
-  const j = Math.min(i + 1, sorted.length - 1);
-  return sorted[i] + (sorted[j] - sorted[i]) * (x - i);
+// Swapping the response keeps a pair's question the other way round: with streamflow as
+// the response, "how much streamflow explains nitrate" (nmi_streamflow) becomes "how much
+// nitrate explains streamflow" (nmi_nitrate).
+export function swapPairKey(key, now, was) {
+  if (!key) return key;
+  const p = PAIR_PREFIXES.find((x) => key.startsWith(x));
+  return p && key.slice(p.length) === now ? p + was : key;
+}
+
+function axisTitle(m, log) {
+  return `${m.label}${m.kind === "level" && m.unit ? ` (${m.unit})` : ""}${log ? ", log scale" : ""}`;
+}
+
+// "2015-03" -> "Mar 2015"
+function monthLabel(ym) {
+  return new Date(`${ym}-01T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 function niceRound(v) {
@@ -136,18 +158,17 @@ function pad(a, b) {
   return [new Date(t0 - m).toISOString().slice(0, 10), new Date(t1 + m).toISOString().slice(0, 10)];
 }
 
-function missing(v) {
-  return v === null || v === undefined || Number.isNaN(v);
-}
-
 export function explore(getStudy) {
   // Kept out of Alpine's reactivity: tables and outlines can be large.
   let T = null; // the table being shown, column by column
   let S = null; // the open site's detail
   let OUT = []; // region outlines
-  const tables = new Map();
-  const pooled = new Map();
+  const tables = new Map(); // period|response|lag -> the per-site table
+  const pooled = new Map(); // one measure in every period (the map's fixed colours)
+  const sums = new Map(); // metric|lag|region -> the summary across sites
+  const covers = new Map(); // variables -> days per site and month
   let seq = 0;
+  let drawSeq = 0;
   let siteSeq = 0;
   let offTheme = null;
 
@@ -163,6 +184,28 @@ export function explore(getStudy) {
     autoThreshold: null,
     lock: false,
     shade: false,
+    // Compare: the measures across (x), up (y) and for colour; null = the automatic choice.
+    cx: "",
+    cy: "",
+    cc: "",
+    split: false,
+    one: null,
+    logx: null,
+    logy: null,
+    canOne: false,
+    canLog: { x: false, y: false },
+    autoLog: { x: false, y: false },
+    // Spread, Seasons and Coverage.
+    group: "region",
+    spreadRows: [],
+    pa: "fall",
+    pb: "spring",
+    seasonNote: "",
+    profileNote: "",
+    pairsNote: "",
+    hasPairs: false,
+    cov: "",
+    csort: "region",
 
     periods: [],
     regionNames: {},
@@ -170,6 +213,7 @@ export function explore(getStudy) {
     total: 0,
     version: 0,
     loading: true,
+    busy: false,
     error: "",
     legend: null,
     summary: "",
@@ -190,8 +234,21 @@ export function explore(getStudy) {
 
     async init() {
       const p = this.$store.route.params;
-      this.view = p.view === "table" ? "table" : "map";
+      this.view = VIEWS.includes(p.view) ? p.view : "map";
       this.period = p.period || "full";
+      this.cx = p.x || "";
+      this.cy = p.y || "";
+      this.cc = p.c || "";
+      this.split = p.split === "1";
+      const flag = (v) => (v === "1" ? true : v === "0" ? false : null);
+      this.one = flag(p.one);
+      this.logx = flag(p.lx);
+      this.logy = flag(p.ly);
+      this.group = GROUPS[p.group] ? p.group : "region";
+      this.pa = p.a || "fall";
+      this.pb = p.b || "spring";
+      this.cov = p.cov || "";
+      this.csort = ["first", "days"].includes(p.order) ? p.order : "region";
       this.response = p.response || this.study?.response || "";
       this.lag = Number(p.lag) || 0;
       this.metric = p.metric || "";
@@ -220,6 +277,8 @@ export function explore(getStudy) {
       this.$watch("buildId", () => {
         tables.clear();
         pooled.clear();
+        sums.clear();
+        covers.clear();
         this.load();
       });
       if (p.site) this.openSite(p.site);
@@ -285,9 +344,77 @@ export function explore(getStudy) {
     leadLabel(l) {
       return l === 0 ? "Same day" : plural(l, "day");
     },
+    periodName(k) {
+      return this.periods.find((p) => p.key === k)?.label || k;
+    },
+    // Mid-sentence: "spring (Mar-May)", "full record", but month names keep their capital.
+    periodInSentence(k) {
+      const p = this.periods.find((x) => x.key === k);
+      return p && p.kind === "month" ? p.label : inSentence(this.periodName(k));
+    },
+    get where() {
+      return this.region ? ` in region ${this.region} ${this.regionNames[this.region] || ""}`.trimEnd() : "";
+    },
+
+    // Compare: ready-made pairs of axes that reproduce the research's scatter plots.
+    get presets() {
+      const R = this.responseVar;
+      const d = this.drivers;
+      if (!R || !d.length) return [];
+      const r = inSentence(R.label);
+      const d0 = inSentence(d[0].label);
+      const out = [
+        // research figure 8: median(C) against I(Q;C)
+        { key: "level", label: `Median ${r} vs how much ${d0} explains it`, x: `median_${R.key}`, y: `nmi_${d[0].key}`, c: "" },
+        // figure 9: median(Q) against median(C), coloured by I(Q;C)
+        { key: "levels", label: `Median ${d0} vs median ${r}`, x: `median_${d[0].key}`, y: `median_${R.key}`, c: `nmi_${d[0].key}` },
+      ];
+      if (d.length > 1) {
+        // figure 17: U(N|DO) against U(N|Q), 1:1 line
+        out.push({ key: "drivers", label: `${d[0].label} vs ${inSentence(d[1].label)}: which explains ${r} more`, x: `nmi_${d[0].key}`, y: `nmi_${d[1].key}`, c: "" });
+      }
+      return out;
+    },
+    get compareKeys() {
+      const ok = (k) => this.measures.some((m) => m.key === k);
+      const p = this.presets[0];
+      return {
+        x: ok(this.cx) ? this.cx : p?.x || "",
+        y: ok(this.cy) ? this.cy : p?.y || "",
+        c: this.cx || this.cy ? (ok(this.cc) ? this.cc : "") : p?.c || "",
+      };
+    },
+    get activePreset() {
+      const k = this.compareKeys;
+      return this.presets.find((p) => p.x === k.x && p.y === k.y && p.c === k.c)?.key || "";
+    },
+    get canSplit() {
+      return !this.region && this.regionChips.length > 1;
+    },
+
+    // Seasons and Coverage.
+    get pairMetric() {
+      return this.info?.driver ? this.info.metric : "nmi";
+    },
+    get coverOptions() {
+      const R = this.responseVar;
+      if (!R) return [];
+      const out = this.drivers.map((d) => ({
+        key: `${R.key},${d.key}`,
+        label: `${R.label} and ${inSentence(d.label)}`,
+        phrase: `both ${inSentence(R.label)} and ${inSentence(d.label)}`,
+      }));
+      for (const v of this.variables) out.push({ key: v.key, label: v.label, phrase: inSentence(v.label) });
+      return out;
+    },
+    get coverKey() {
+      return this.coverOptions.some((o) => o.key === this.cov) ? this.cov : this.coverOptions[0]?.key || "";
+    },
 
     check() {
       if (this.periods.length && !this.periods.some((p) => p.key === this.period)) this.period = "full";
+      if (this.periods.length && !this.periods.some((p) => p.key === this.pa)) this.pa = "fall";
+      if (this.periods.length && !this.periods.some((p) => p.key === this.pb)) this.pb = "spring";
       if (!this.variables.some((v) => v.key === this.response)) {
         this.response = this.variables.find((v) => v.key === this.study?.response)?.key || this.variables[0]?.key || "";
       }
@@ -307,14 +434,60 @@ export function explore(getStudy) {
     },
     setResponse(k) {
       if (k === this.response) return;
-      const old = this.info;
       const was = this.response;
+      const preset = this.activePreset;
       this.response = k;
-      // Swapping keeps the same question the other way round: "how much streamflow
-      // explains nitrate" becomes "how much nitrate explains streamflow".
-      if (old?.driver === k) this.metric = `${old.metric}_${was}`;
+      // The same questions the other way round (swapPairKey); a quick pick stays that pick.
+      this.metric = swapPairKey(this.metric, k, was);
+      const again = preset && this.presets.find((p) => p.key === preset);
+      this.cx = again ? again.x : swapPairKey(this.cx, k, was);
+      this.cy = again ? again.y : swapPairKey(this.cy, k, was);
+      this.cc = again ? again.c : swapPairKey(this.cc, k, was);
       this.threshold = null;
       this.load();
+    },
+    setPreset(p) {
+      this.cx = p.x;
+      this.cy = p.y;
+      this.cc = p.c;
+      this.one = null;
+      this.logx = null;
+      this.logy = null;
+      this.draw();
+      this.sync();
+    },
+    setAxis(name, key) {
+      const k = this.compareKeys;
+      // Choosing one axis keeps the others as they are shown.
+      this.cx = k.x;
+      this.cy = k.y;
+      this.cc = k.c;
+      this[name] = key;
+      if (name !== "cc") {
+        this.one = null;
+        this[name === "cx" ? "logx" : "logy"] = null;
+      }
+      this.draw();
+      this.sync();
+    },
+    setSeasons(name, k) {
+      if (!k || this[name] === k) return;
+      this[name] = k;
+      this.draw();
+      this.sync();
+    },
+    // Show one pair (a row of the overview): it becomes the measure, and the response
+    // changes if the pair explains another variable.
+    showPair(response, metric) {
+      if (response !== this.response) {
+        this.response = response;
+        this.metric = metric;
+        this.threshold = null;
+        this.load();
+      } else this.setMetric(metric);
+      // The click is at the foot of the view; bring its top (what changed) into sight.
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.querySelector(".explore-summary")?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
     },
     setLag(l) {
       if (l === this.lag) return;
@@ -366,6 +539,28 @@ export function explore(getStudy) {
       if (this.colour === "threshold" && this.threshold !== null) q.set("t", String(this.threshold));
       if (this.lock) q.set("lock", "1");
       if (this.shade) q.set("shade", "1");
+      if (this.view === "compare") {
+        const k = this.compareKeys;
+        const p = this.presets[0];
+        if (p && (k.x !== p.x || k.y !== p.y || k.c !== p.c)) {
+          q.set("x", k.x);
+          q.set("y", k.y);
+          if (k.c) q.set("c", k.c);
+        }
+        if (this.one !== null) q.set("one", this.one ? "1" : "0");
+        if (this.logx !== null) q.set("lx", this.logx ? "1" : "0");
+        if (this.logy !== null) q.set("ly", this.logy ? "1" : "0");
+      }
+      if (this.split && ["compare", "seasons"].includes(this.view)) q.set("split", "1");
+      if (this.view === "spread" && this.group !== "region") q.set("group", this.group);
+      if (this.view === "seasons") {
+        if (this.pa !== "fall") q.set("a", this.pa);
+        if (this.pb !== "spring") q.set("b", this.pb);
+      }
+      if (this.view === "coverage") {
+        if (this.cov && this.cov !== this.coverOptions[0]?.key) q.set("cov", this.cov);
+        if (this.csort !== "region") q.set("order", this.csort);
+      }
       if (this.siteId) q.set("site", this.siteId);
       const tail = q.toString();
       const url = `#/study/${encodeURIComponent(s.id)}${tail ? `?${tail}` : ""}`;
@@ -373,24 +568,40 @@ export function explore(getStudy) {
     },
 
     // ---- data ---------------------------------------------------------------------------
+    // Each request is made once and kept (a failed one is forgotten, so it can be retried).
+    cached(map, key, url) {
+      if (!map.has(key)) {
+        map.set(
+          key,
+          api(url).catch((e) => {
+            map.delete(key);
+            throw e;
+          }),
+        );
+      }
+      return map.get(key);
+    },
+    tableFor(period) {
+      const q = new URLSearchParams({ period, response: this.response, lag: this.lag });
+      return this.cached(tables, `${period}|${this.response}|${this.lag}`, `/api/studies/${this.study.id}/table?${q}`);
+    },
+    summaryFor(metric, region) {
+      const q = new URLSearchParams({ metric, lag: this.lag });
+      if (region) q.set("region", region);
+      return this.cached(sums, q.toString(), `/api/studies/${this.study.id}/summary?${q}`);
+    },
+    coverageFor(variables) {
+      const q = new URLSearchParams({ variables });
+      return this.cached(covers, variables, `/api/studies/${this.study.id}/coverage?${q}`);
+    },
+
     async load() {
       const s = this.study;
       if (!s?.build) return;
-      const key = `${this.period}|${this.response}|${this.lag}`;
       const mine = ++seq;
       this.loading = true;
       try {
-        if (!tables.has(key)) {
-          const q = new URLSearchParams({ period: this.period, response: this.response, lag: this.lag });
-          tables.set(
-            key,
-            api(`/api/studies/${s.id}/table?${q}`).catch((e) => {
-              tables.delete(key);
-              throw e;
-            }),
-          );
-        }
-        const t = await tables.get(key);
+        const t = await this.tableFor(this.period);
         if (mine !== seq) return;
         T = t;
         this.version += 1;
@@ -447,21 +658,59 @@ export function explore(getStudy) {
       return "no data in this period";
     },
 
+    place(i) {
+      return [`USGS ${T.site_number[i]}`, T.state[i], T.huc2[i] ? `region ${T.huc2[i]}` : ""].filter(Boolean).join(" · ");
+    },
+
     hover(m, i, v) {
       const head = missing(v)
         ? `<b>No value</b> · ${esc(this.reasonText(m, i))}`
         : `<b>${esc(withUnit(m, v))}</b> · ${esc(m.name)}`;
-      const where = [`USGS ${T.site_number[i]}`, T.state[i], T.huc2[i] ? `region ${T.huc2[i]}` : ""]
-        .filter(Boolean)
-        .join(" · ");
       const days = m.driver ? T[`paired_days_${m.driver}`]?.[i] : T[`days_${m.variable}`]?.[i];
       const dayText = missing(days) ? "" : ` · ${count(days)} ${m.driver ? "days with both" : "days"}`;
-      return `${head}<br>${esc(T.name[i])}<br>${esc(where + dayText)}<br><i>Click for the site's page</i>`;
+      return `${head}<br>${esc(T.name[i])}<br>${esc(this.place(i) + dayText)}<br><i>Click for the site's page</i>`;
     },
 
+    // Draw the view on show. Views that need more than the period's table fetch it here;
+    // a newer draw replaces an older one still waiting.
     async draw() {
+      if (!T) return;
+      const mine = ++drawSeq;
+      const views = {
+        compare: this.drawCompareView,
+        spread: this.drawSpreadView,
+        seasons: this.drawSeasonsView,
+        coverage: this.drawCoverageView,
+      };
+      const fn = views[this.view] || this.drawMapOrTable;
+      this.busy = true;
+      try {
+        await fn.call(this, mine);
+      } catch (e) {
+        if (mine === drawSeq) this.error = e.message;
+      } finally {
+        if (mine === drawSeq) this.busy = false;
+      }
+    },
+
+    // The chart element of the view on show, once it has a size (or null).
+    // Alpine's x-show reveals an element one animation frame after the change, so an element
+    // that has just been shown gets that frame (and one more task) before we give up on it.
+    async chart(id, mine) {
+      await this.$nextTick();
+      let el = document.getElementById(id);
+      if (el && !el.offsetWidth) {
+        await new Promise((r) =>
+          document.visibilityState === "visible" ? requestAnimationFrame(() => setTimeout(r)) : setTimeout(r, 20),
+        );
+        el = document.getElementById(id);
+      }
+      return el && el.offsetWidth && mine === drawSeq ? el : null;
+    },
+
+    async drawMapOrTable() {
       const m = this.info;
-      if (!T || !m) return;
+      if (!m) return;
       const idx = this.rows();
       const vals = T[m.key] || [];
       const has = idx.filter((i) => !missing(vals[i]));
@@ -469,13 +718,15 @@ export function explore(getStudy) {
       const sorted = has.map((i) => vals[i]).sort((a, b) => a - b);
       const med = quantile(sorted, 0.5);
 
-      const where = this.region ? ` in region ${this.region} ${this.regionNames[this.region] || ""}`.trimEnd() : "";
       this.summary =
-        `${this.periodLabel}${where}: ${count(has.length)} of ${plural(idx.length, "site")} ` +
+        `${this.periodLabel}${this.where}: ${count(has.length)} of ${plural(idx.length, "site")} ` +
         `${idx.length === 1 ? "has" : "have"} a value` +
         (med === null ? "." : `; the median is ${withUnit(m, med)}.`);
 
-      if (this.view === "table") this.buildTable(idx, m);
+      if (this.view === "table") {
+        this.legend = null;
+        this.buildTable(idx, m);
+      }
       if (this.view !== "map") return;
 
       // Colours: a scale (5th to 95th percentile, log when the values span decades), or
@@ -585,6 +836,414 @@ export function explore(getStudy) {
       } catch (e) {
         this.error = e.message;
       }
+    },
+
+    // ---- Compare: one measure against another --------------------------------------------
+    async drawCompareView(mine) {
+      const k = this.compareKeys;
+      const find = (key) => this.measures.find((m) => m.key === key) || null;
+      const mx = find(k.x);
+      const my = find(k.y);
+      const mc = k.c ? find(k.c) : null;
+      this.legend = null;
+      if (!mx || !my) {
+        this.summary = "Choose what goes across and up.";
+        return;
+      }
+      const X = T[mx.key] || [];
+      const Y = T[my.key] || [];
+      const idx = this.rows();
+      const order = idx.filter((i) => !missing(X[i]) && !missing(Y[i]));
+      const xs = order.map((i) => X[i]);
+      const ys = order.map((i) => Y[i]);
+      this.canLog = { x: allPositive(xs), y: allPositive(ys) };
+      this.autoLog = { x: mx.kind === "level" && wantsLog(xs), y: my.kind === "level" && wantsLog(ys) };
+      const logX = this.canLog.x && (this.logx ?? this.autoLog.x);
+      const logY = this.canLog.y && (this.logy ?? this.autoLog.y);
+      // A 1:1 line only means something when both axes measure the same thing.
+      this.canOne = mx.kind === my.kind && (mx.kind !== "level" || mx.unit === my.unit) && mx.key !== my.key;
+      const one = this.canOne && (this.one ?? true);
+
+      // Colour: one colour, or a third measure on the blue scale (5th-95th percentile).
+      let color = null;
+      let drawOrder = order;
+      if (mc) {
+        const C = T[mc.key] || [];
+        const has = order.filter((i) => !missing(C[i]));
+        const sorted = sortedValues(has.map((i) => C[i]));
+        const lo = quantile(sorted, 0.05);
+        const hi = quantile(sorted, 0.95);
+        const log = mc.kind === "level" && sorted.length > 0 && sorted[0] > 0 && hi / lo > 20;
+        const f = (v) => (log ? Math.log10(v) : v);
+        const span = f(hi) - f(lo);
+        const stops = rampStops();
+        color = new Array(T.site_id.length).fill(token("--viz-none"));
+        for (const i of has) color[i] = rampColor(span > 0 ? (f(C[i]) - f(lo)) / span : 0.5, stops);
+        drawOrder = [...order.filter((i) => missing(C[i])), ...has.sort((a, b) => C[a] - C[b])];
+        const mid = log ? 10 ** ((Math.log10(lo) + Math.log10(hi)) / 2) : (lo + hi) / 2;
+        this.legend = {
+          kind: "scale",
+          title: `Colour: ${axisTitle(mc, log)}`,
+          gradient: `linear-gradient(90deg, ${stops.join(", ")})`,
+          low: lo === null ? "" : `${sorted[0] < lo ? "≤ " : ""}${formatValue(mc, lo)}`,
+          mid: lo === null ? "" : formatValue(mc, mid),
+          high: hi === null ? "" : `${sorted[sorted.length - 1] > hi ? "≥ " : ""}${formatValue(mc, hi)}`,
+          none: order.length > has.length ? count(order.length - has.length) : "",
+          noneLabel: "No colour value",
+        };
+      }
+
+      let panels = null;
+      if (this.split && this.canSplit) {
+        panels = this.regionChips
+          .map((r) => {
+            const set = new Set(order.filter((i) => T.huc2[i] === r.code));
+            return { code: r.code, name: r.name, set, idx: drawOrder.filter((i) => set.has(i)) };
+          })
+          .filter((p) => p.idx.length);
+      }
+
+      const C = mc ? T[mc.key] || [] : null;
+      const text = new Array(T.site_id.length);
+      for (const i of order) {
+        const lines = [
+          `<b>${esc(T.name[i])}</b>`,
+          `${esc(mx.label)}: <b>${esc(withUnit(mx, X[i]))}</b>`,
+          `${esc(my.label)}: <b>${esc(withUnit(my, Y[i]))}</b>`,
+        ];
+        if (mc) lines.push(`${esc(mc.label)}: <b>${esc(withUnit(mc, C[i]))}</b>`);
+        lines.push(esc(this.place(i)), "<i>Click for the site's page</i>");
+        text[i] = lines.join("<br>");
+      }
+
+      const rho = spearman(xs, ys);
+      let s = `${this.periodLabel}${this.where}: ${count(order.length)} of ${plural(idx.length, "site")} have both`;
+      if (rho !== null) s += `; rank correlation (Spearman) ${rho.toFixed(2)}`;
+      if (one) {
+        const a = aboveLine(xs, ys);
+        s += `; ${count(a.above)} above the 1:1 line, ${count(a.below)} below`;
+      }
+      this.summary = `${s}.`;
+
+      const el = await this.chart("explore-compare", mine);
+      if (!el) return;
+      await drawCompare(el, {
+        x: X,
+        y: Y,
+        ids: T.site_id,
+        text,
+        color,
+        order: drawOrder,
+        xTitle: axisTitle(mx, logX),
+        yTitle: axisTitle(my, logY),
+        logX,
+        logY,
+        one,
+        panels,
+        onSite: (id) => this.openSite(id),
+      });
+    },
+
+    // ---- Spread: a measure by region, subregion or state ---------------------------------
+    async drawSpreadView(mine) {
+      const m = this.info;
+      this.legend = null;
+      if (!m) return;
+      const V = T[m.key] || [];
+      const idx = this.rows().filter((i) => !missing(V[i]));
+      const keyOf =
+        this.group === "state"
+          ? (i) => T.state[i] || ""
+          : this.group === "subregion"
+            ? (i) => String(T.huc?.[i] || "").slice(0, 4)
+            : (i) => T.huc2[i] || "";
+      const by = new Map();
+      for (const i of idx) {
+        const key = keyOf(i);
+        if (!key) continue;
+        if (!by.has(key)) by.set(key, []);
+        by.get(key).push(i);
+      }
+      const groups = [...by.keys()].sort().map((key) => {
+        const g = by.get(key);
+        const name = this.group === "region" ? this.regionNames[key] || "" : "";
+        return { key, tick: key, name, idx: g, stats: boxStats(g.map((i) => V[i])) };
+      });
+      const log = m.kind === "level" && wantsLog(idx.map((i) => V[i]));
+      this.spreadRows = groups.map((g) => ({
+        key: g.key,
+        name: g.name,
+        n: g.stats.n,
+        median: formatValue(m, g.stats.median),
+        middle: `${formatValue(m, g.stats.q1)} – ${formatValue(m, g.stats.q3)}`,
+        range: `${formatValue(m, g.stats.min)} – ${formatValue(m, g.stats.max)}`,
+      }));
+      const [one, many] = GROUPS[this.group];
+      const top = groups.filter((g) => g.stats.n >= 3).sort((a, b) => b.stats.median - a.stats.median)[0];
+      this.summary =
+        `${this.periodLabel}${this.where}: ${plural(idx.length, "site")} in ${plural(groups.length, one, many)}` +
+        (top ? `; the highest median (3 or more sites) is ${top.key}${top.name ? ` ${top.name}` : ""}, ${withUnit(m, top.stats.median)}.` : ".");
+      const text = new Array(T.site_id.length);
+      for (const i of idx) text[i] = this.hover(m, i, V[i]);
+      const el = await this.chart("explore-spread", mine);
+      if (!el) return;
+      await drawSpread(el, {
+        groups,
+        values: V,
+        ids: T.site_id,
+        text,
+        log,
+        title: axisTitle(m, log),
+        onSite: (id) => this.openSite(id),
+      });
+    },
+
+    // ---- Seasons: season against season, through the year, every pair -------------------
+    async drawSeasonsView(mine) {
+      const m = this.info;
+      this.legend = null;
+      if (!m) return;
+      const resp = m.driver ? this.response : m.variable;
+      const driver = m.driver || "";
+      const [A, B, sum, ctx] = await Promise.all([
+        this.tableFor(this.pa),
+        this.tableFor(this.pb),
+        this.summaryFor(m.metric, this.region),
+        this.region ? this.summaryFor(m.metric, "") : null,
+      ]);
+      if (mine !== drawSeq) return;
+
+      // 1. One period against another, site by site, with a 1:1 line.
+      const at = (t) => {
+        const pos = new Map(t.site_id.map((id, i) => [id, i]));
+        const col = t[m.key] || [];
+        return T.site_id.map((id) => (pos.has(id) ? col[pos.get(id)] : null));
+      };
+      const X = at(A);
+      const Y = at(B);
+      const idx = this.rows();
+      const order = idx.filter((i) => !missing(X[i]) && !missing(Y[i]));
+      const xs = order.map((i) => X[i]);
+      const ys = order.map((i) => Y[i]);
+      const log = m.kind === "level" && allPositive([...xs, ...ys]) && wantsLog([...xs, ...ys]);
+      const la = this.periodName(this.pa);
+      const lb = this.periodName(this.pb);
+      const text = new Array(T.site_id.length);
+      for (const i of order) {
+        text[i] =
+          `<b>${esc(T.name[i])}</b><br>${esc(la)}: <b>${esc(withUnit(m, X[i]))}</b><br>` +
+          `${esc(lb)}: <b>${esc(withUnit(m, Y[i]))}</b><br>${esc(this.place(i))}<br><i>Click for the site's page</i>`;
+      }
+      const a = aboveLine(xs, ys);
+      const sa = this.periodInSentence(this.pa);
+      const sb = this.periodInSentence(this.pb);
+      this.summary =
+        `${m.label}${this.where}, ${sb} against ${sa}: ${count(order.length)} of ` +
+        `${plural(idx.length, "site")} have both; higher in ${sb} at ${count(a.above)}, in ${sa} at ${count(a.below)}.`;
+      let panels = null;
+      if (this.split && this.canSplit) {
+        panels = this.regionChips
+          .map((r) => {
+            const set = new Set(order.filter((i) => T.huc2[i] === r.code));
+            return { code: r.code, name: r.name, set, idx: order.filter((i) => set.has(i)) };
+          })
+          .filter((p) => p.idx.length);
+      }
+      const el1 = await this.chart("explore-seasons", mine);
+      if (el1) {
+        await drawCompare(el1, {
+          x: X,
+          y: Y,
+          ids: T.site_id,
+          text,
+          color: null,
+          order,
+          xTitle: `${la}: ${axisTitle(m, log)}`,
+          yTitle: `${lb}: ${axisTitle(m, log)}`,
+          logX: log,
+          logY: log,
+          one: true,
+          panels,
+          onSite: (id) => this.openSite(id),
+        });
+      }
+
+      // 2. Through the year: the sites' median and middle half in each month.
+      const pick = (s, period) => {
+        if (!s) return null;
+        for (let i = 0; i < s.period.length; i++) {
+          if (s.period[i] === period && s.response[i] === resp && s.driver[i] === driver) {
+            return { sites: s.sites[i], median: s.median[i], p25: s.p25[i], p75: s.p75[i] };
+          }
+        }
+        return null;
+      };
+      const months = this.months;
+      const rows = months.map((p) => pick(sum, p.key));
+      const full = pick(sum, "full");
+      const ctxRows = ctx ? months.map((p) => pick(ctx, p.key)) : null;
+      const levels = rows.flatMap((r) => (r ? [r.median, r.p25, r.p75] : []));
+      const logP = m.kind === "level" && allPositive(levels) && wantsLog(levels);
+      this.profileNote =
+        `${m.label}${this.where}: the line is the sites' median in each month, the band the middle half ` +
+        `of the sites${full ? `, the dashed line the full record (${withUnit(m, full.median)})` : ""}` +
+        `${ctx ? "; dotted, every site in the study" : ""}.`;
+      const el2 = await this.chart("explore-profile", mine);
+      if (el2) {
+        await drawProfile(el2, {
+          keys: months.map((p) => p.key),
+          ticks: months.map((p) => TICKS[p.key]),
+          tiny: months.map((p) => TINY[p.key]),
+          median: rows.map((r) => r?.median ?? null),
+          p25: rows.map((r) => r?.p25 ?? null),
+          p75: rows.map((r) => r?.p75 ?? null),
+          text: rows.map((r, k) =>
+            r
+              ? `<b>${esc(months[k].label)}</b><br>Median <b>${esc(withUnit(m, r.median))}</b> across ${plural(r.sites, "site")}` +
+                `<br>Middle half ${esc(formatValue(m, r.p25))} – ${esc(formatValue(m, r.p75))}`
+              : "",
+          ),
+          full: full?.median ?? null,
+          fullText: full ? `Full record: median <b>${esc(withUnit(m, full.median))}</b>` : "",
+          context: ctxRows
+            ? {
+                median: ctxRows.map((r) => r?.median ?? null),
+                text: ctxRows.map((r, k) => (r ? `${esc(months[k].label)}, every site: median <b>${esc(withUnit(m, r.median))}</b>` : "")),
+              }
+            : null,
+          title: axisTitle(m, logP),
+          log: logP,
+        });
+      }
+
+      // 3. Every ordered pair in every period: the median across the sites.
+      const metric = this.pairMetric;
+      const ps = metric === m.metric ? sum : await this.summaryFor(metric, this.region);
+      if (mine !== drawSeq) return;
+      const varOf = (key) => this.variables.find((v) => v.key === key);
+      const pairs = [];
+      for (let i = 0; i < ps.period.length; i++) {
+        if (!ps.driver[i]) continue;
+        const key = `${ps.response[i]}|${ps.driver[i]}`;
+        if (!pairs.some((p) => p.key === key)) pairs.push({ key, response: ps.response[i], driver: ps.driver[i] });
+      }
+      const rank = (p) => (p.response === this.response ? 0 : 1) * 100 + this.variables.findIndex((v) => v.key === p.response) * 10 + this.variables.findIndex((v) => v.key === p.driver);
+      pairs.sort((x, y) => rank(x) - rank(y));
+      this.hasPairs = pairs.length > 0;
+      const kind = { kind: PAIR_KIND[metric] || "nmi" };
+      const cell = new Map();
+      for (let i = 0; i < ps.period.length; i++) cell.set(`${ps.response[i]}|${ps.driver[i]}|${ps.period[i]}`, i);
+      const keys = this.periods.map((p) => p.key);
+      const z = [];
+      const cellText = [];
+      const hover = [];
+      for (const p of pairs) {
+        const R = varOf(p.response);
+        const D = varOf(p.driver);
+        const sentence = `${D?.label || p.driver} explains ${inSentence(R?.label || p.response)}`;
+        p.label = `${esc(D?.label || p.driver)}<br>explains ${esc(inSentence(R?.label || p.response))}`;
+        z.push(keys.map((k) => (cell.has(`${p.key}|${k}`) ? ps.median[cell.get(`${p.key}|${k}`)] : null)));
+        cellText.push(keys.map((k) => (cell.has(`${p.key}|${k}`) ? formatValue(kind, ps.median[cell.get(`${p.key}|${k}`)]) : "")));
+        hover.push(
+          keys.map((k) => {
+            const i = cell.get(`${p.key}|${k}`);
+            return i === undefined
+              ? `${esc(sentence)}<br>${esc(this.periodName(k))}: no sites`
+              : `<b>${esc(sentence)}</b><br>${esc(this.periodName(k))}: median <b>${esc(formatValue(kind, ps.median[i]))}</b> across ${plural(ps.sites[i], "site")}<br><i>Click to show this pair</i>`;
+          }),
+        );
+      }
+      const metricName = { nmi: "how much one variable explains another", mi: "mutual information (nats)", nmi_fd: "uncorrected normalized MI", nmi_p: "the permutation p-value", paired_days: "days with both" }[metric] || metric;
+      this.pairsNote = `The median across the sites${this.where} of ${metricName}, for every pair and period. Click a cell to show that pair.`;
+      const el3 = pairs.length ? await this.chart("explore-pairs", mine) : null;
+      if (el3) {
+        await drawPairs(el3, {
+          rows: pairs,
+          keys,
+          ticks: keys.map((k) => TICKS[k] || k),
+          tiny: keys.map((k) => TINY[k] || k),
+          z,
+          text: cellText,
+          hover,
+          onCell: (r) => {
+            const p = pairs[r];
+            if (p) this.showPair(p.response, `${metric}_${p.driver}`);
+          },
+        });
+      }
+    },
+
+    // ---- Coverage: when the data overlap, site by site and month by month ---------------
+    async drawCoverageView(mine) {
+      const key = this.coverKey;
+      if (!key) return;
+      const opt = this.coverOptions.find((o) => o.key === key);
+      const c = await this.coverageFor(key);
+      if (mine !== drawSeq) return;
+      const pos = new Map(T.site_id.map((id, i) => [id, i]));
+      const rows = [];
+      c.site_id.forEach((id, k) => {
+        const i = pos.get(id);
+        if (i === undefined || (this.region && T.huc2[i] !== this.region)) return;
+        const days = c.days[k];
+        let total = 0;
+        let first = -1;
+        for (let j = 0; j < days.length; j++) {
+          total += days[j];
+          if (first < 0 && days[j] > 0) first = j;
+        }
+        rows.push({ k, i, total, first: first < 0 ? Infinity : first, region: T.huc2[i] || "" });
+      });
+      const by = {
+        region: (a, b) => a.region.localeCompare(b.region) || a.first - b.first || b.total - a.total,
+        first: (a, b) => a.first - b.first || b.total - a.total,
+        days: (a, b) => b.total - a.total,
+      };
+      rows.sort(by[this.csort] || by.region);
+      const groups = [];
+      if (this.csort === "region") {
+        rows.forEach((r, n) => {
+          const g = groups[groups.length - 1];
+          if (g && g.label === r.region) g.to = n;
+          else groups.push({ label: r.region, from: n, to: n });
+        });
+      }
+      const months = c.months;
+      const z = rows.map((r) => c.days[r.k].map((d, j) => (d ? d / c.month_days[j] : null)));
+      const hover = rows.map((r) =>
+        c.days[r.k].map((d, j) =>
+          d
+            ? `<b>${esc(T.name[r.i])}</b><br>${monthLabel(months[j])}: ${d} of ${c.month_days[j]} days<br>${esc(this.place(r.i))}<br><i>Click for the site's page</i>`
+            : null,
+        ),
+      );
+      const counts = months.map((_, j) => rows.reduce((n, r) => n + (c.days[r.k][j] > 0 ? 1 : 0), 0));
+      const sorted = [...counts].sort((x, y) => x - y);
+      const peak = counts.indexOf(sorted[sorted.length - 1]);
+      this.summary = rows.length
+        ? `${plural(rows.length, "site")}${this.where}, ${monthLabel(months[0])} to ${monthLabel(months[months.length - 1])}: ` +
+          `in a typical month ${count(Math.round(quantile(sorted, 0.5)))} have a day with ${opt.phrase}; at most ${count(sorted[sorted.length - 1])} (${monthLabel(months[peak])}).`
+        : "No sites.";
+      const stops = rampStops();
+      this.legend = {
+        kind: "scale",
+        title: `Days in the month with ${opt.phrase}`,
+        gradient: `linear-gradient(90deg, ${stops.join(", ")})`,
+        low: "1 day",
+        mid: "",
+        high: "every day",
+        none: "",
+      };
+      const el = await this.chart("explore-coverage", mine);
+      if (!el) return;
+      await drawCoverage(el, {
+        x: months.map((m) => `${m}-15`),
+        z,
+        hover,
+        counts,
+        groups,
+        onRow: (n) => rows[n] && this.openSite(T.site_id[rows[n].i]),
+      });
     },
 
     get mapLabel() {

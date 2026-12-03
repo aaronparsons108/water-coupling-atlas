@@ -228,6 +228,93 @@ def study_table(
     return {"period": period, "response": response or study.response, **columns(table)}
 
 
+@router.get("/studies/{study_id}/summary")
+def study_summary(
+    study_id: str,
+    request: Request,
+    metric: Annotated[str, Query(description="Comma-separated, e.g. `nmi` or `median`.")] = "nmi",
+    lag: int = 0,
+    region: Annotated[str | None, Query(description="A HUC-2 code: only its sites.")] = None,
+) -> dict:
+    """Across the sites, for every period and every pair (or variable): how many sites
+    have a value, and the median, quartiles and range of those values. This is what "through
+    the year" and the overview of every pair draw; ``region`` keeps one HUC-2 region."""
+    _, info = _built(request, study_id)
+    if lag not in info["lags"]:
+        raise HTTPException(422, f"This study was built with lags {info['lags']}.")
+    store = _store(request)
+    t = store.frame(study_id, "results")
+    metrics = [s.strip() for s in metric.split(",") if s.strip()]
+    keep = t["metric"].isin(metrics) & ((t["driver"] == "") | (t["lag"] == lag))
+    if region:
+        sites = store.frame(study_id, "sites")
+        keep &= t["site_id"].isin(sites.loc[sites["huc2"] == region, "site_id"])
+    t = t[keep & t["value"].notna()]
+    values = t.groupby(["period", "metric", "response", "driver"], observed=True)["value"]
+    out = pd.DataFrame(
+        {
+            "sites": values.size(),
+            "median": values.median(),
+            "p25": values.quantile(0.25),
+            "p75": values.quantile(0.75),
+            "min": values.min(),
+            "max": values.max(),
+        }
+    ).reset_index()
+    order = {k: i for i, k in enumerate(BY_KEY)}
+    out["_order"] = out["period"].astype(str).map(order)
+    out = out.sort_values(["_order", "metric", "response", "driver"]).drop(columns="_order")
+    return columns(out.astype({c: str for c in ("period", "metric", "response", "driver")}))
+
+
+@router.get("/studies/{study_id}/coverage")
+def study_coverage(
+    study_id: str,
+    request: Request,
+    variables: Annotated[
+        str | None,
+        Query(
+            description="Comma-separated variable keys; default: the response and the first driver."
+        ),
+    ] = None,
+) -> dict:
+    """Per site and month, the days on which every listed variable has a value (after the
+    study's data rules): when, say, flow and nitrate overlap (research figure 2). ``days``
+    has one row per site in ``site_id`` and one column per month in ``months``;
+    ``month_days`` is how many of each month's days fall inside the study window."""
+    study, info = _built(request, study_id)
+    keys = _variable_keys(info)
+    if variables:
+        want = list(dict.fromkeys(v.strip() for v in variables.split(",") if v.strip()))
+    else:
+        want = [study.response, *[k for k in keys if k != study.response][:1]]
+    unknown = [v for v in want if v not in keys]
+    if unknown or not want:
+        raise HTTPException(422, f"Choose from this study's variables: {', '.join(keys)}.")
+    store = _store(request)
+    site_ids = store.frame(study_id, "sites")["site_id"].astype(str).tolist()
+    d = store.frame(study_id, "daily")
+    d = d.loc[d["variable"].isin(want) & d["value"].notna(), ["site_id", "time"]]
+    per_day = d.groupby(["site_id", "time"], observed=True).size()
+    both = per_day[per_day == len(want)].reset_index()[["site_id", "time"]]
+    start, end = (pd.Timestamp(x) for x in info["window"])
+    months = pd.period_range(start, end, freq="M")
+    both["month"] = both["time"].dt.to_period("M")
+    counts = both.groupby(["site_id", "month"], observed=True).size().unstack("month")
+    counts.index = counts.index.astype(str)
+    counts = counts.reindex(index=site_ids, columns=months).fillna(0).astype(int)
+    month_days = [
+        (min(end, p.end_time.normalize()) - max(start, p.start_time)).days + 1 for p in months
+    ]
+    return {
+        "variables": want,
+        "months": [str(p) for p in months],
+        "month_days": month_days,
+        "site_id": site_ids,
+        "days": counts.to_numpy().tolist(),
+    }
+
+
 def _table(request, study, info, period, response, lag) -> pd.DataFrame:
     keys = _variable_keys(info)
     response = response or study.response

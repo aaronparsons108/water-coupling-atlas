@@ -1448,6 +1448,7 @@ details.more .body {
 .segmented button svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0; /* a long label in a narrow button squeezed the icon to a dot */
 }
 
 .segmented.small button {
@@ -1649,6 +1650,87 @@ details.more .body {
 
 .map-note {
   margin: var(--sp-2) 0 0;
+}
+
+.legend .dot.none {
+  background: var(--viz-none);
+}
+
+/* Six views: one row on a wide screen, rows of three on a phone. */
+.explore-head {
+  flex-wrap: wrap;
+}
+
+.segmented.views {
+  flex-wrap: wrap;
+}
+
+/* Axis pickers: a small label, then a select that looks like a chip. */
+.picks {
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--text-3);
+}
+
+.pick .chip-select {
+  min-width: 0;
+}
+
+/* Charts of the other views: like the map, the last picture stays, dimmed, while the
+   next loads. Compare (split by region), Coverage and the pairs set their own height. */
+.view-panel {
+  min-width: 0;
+}
+
+.view-panel > div {
+  min-width: 0;
+}
+
+.explore-chart {
+  width: 100%;
+  height: clamp(320px, 46vw, 500px);
+  transition: opacity var(--ease);
+}
+
+.explore-chart.short {
+  height: 300px;
+}
+
+.explore-chart.auto,
+.explore-chart.tall {
+  height: 360px;
+}
+
+.chart-frame[aria-busy="true"] .explore-chart {
+  opacity: 0.55;
+}
+
+.view-h {
+  margin: 0 0 2px;
+  font-size: var(--fs-md);
+}
+
+.view-panel p.xsmall {
+  margin: 0 0 var(--sp-2);
+}
+
+.spread-table {
+  margin-top: var(--sp-3);
+  max-height: 380px;
+}
+
+.spread-table td.num,
+.spread-table th.num {
+  white-space: nowrap;
 }
 
 /* Table */
@@ -1942,6 +2024,20 @@ dialog.drawer[open] {
 
   .explore-map {
     height: 320px;
+  }
+
+  .segmented.views {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .segmented.views button {
+    justify-content: center;
+  }
+
+  .explore-chart {
+    height: 340px;
   }
 
   .drawer-head,

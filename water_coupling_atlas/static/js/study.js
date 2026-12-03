@@ -36,6 +36,8 @@ export function studyPage() {
       clearTimeout(this.timer);
     },
 
+    inSentence, // for labels mid-phrase in the template: "Explaining nitrate + nitrite"
+
     async reload() {
       const was = this.job;
       try {

@@ -549,18 +549,30 @@
                     <section class="card explore" x-data="explore(() => s)" aria-labelledby="explore-title">
                       <div class="explore-head">
                         <h2 id="explore-title">Explore</h2>
-                        <div class="segmented" role="group" aria-label="View">
-                          <button type="button" :aria-pressed="view === 'map'" @click="setView('map')">
+                        <div class="segmented views" role="group" aria-label="View">
+                          <button type="button" :aria-pressed="view === 'map'" @click="setView('map')" title="Where: every site on a map">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>
                             Map</button>
-                          <button type="button" :aria-pressed="view === 'table'" @click="setView('table')">
+                          <button type="button" :aria-pressed="view === 'compare'" @click="setView('compare')" title="One measure against another, site by site">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><circle cx="9" cy="14" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="17.5" cy="7" r="1.5"/><circle cx="15" cy="14.5" r="1.5"/></svg>
+                            Compare</button>
+                          <button type="button" :aria-pressed="view === 'spread'" @click="setView('spread')" title="A measure's spread in each region or state">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4M7 17v4M17 6v3M17 15v3"/><rect x="4.5" y="7" width="5" height="10" rx="1"/><rect x="14.5" y="9" width="5" height="6" rx="1"/></svg>
+                            Spread</button>
+                          <button type="button" :aria-pressed="view === 'seasons'" @click="setView('seasons')" title="Season against season, and through the year">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                            Seasons</button>
+                          <button type="button" :aria-pressed="view === 'coverage'" @click="setView('coverage')" title="When each site has data">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M9 10h11M4 14h6M12 18h8"/></svg>
+                            Coverage</button>
+                          <button type="button" :aria-pressed="view === 'table'" @click="setView('table')" title="Every site and its numbers">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                             Table</button>
                         </div>
                       </div>
 
                       <div class="filters">
-                        <div class="filter">
+                        <div class="filter" x-show="['map', 'table', 'spread', 'seasons'].includes(view)">
                           <span class="filter-label">Show</span>
                           <div class="chips">
                             <template x-for="m in mainMeasures" :key="m.key">
@@ -572,7 +584,76 @@
                             </select>
                           </div>
                         </div>
-                        <div class="filter">
+
+                        <!-- Compare: ready-made pairs of axes, or any measure across, up and as colour. -->
+                        <div class="filter" x-show="view === 'compare' && presets.length">
+                          <span class="filter-label">Quick picks</span>
+                          <div class="chips">
+                            <template x-for="p in presets" :key="p.key">
+                              <button type="button" class="chip" :aria-pressed="activePreset === p.key" @click="setPreset(p)" x-text="p.label"></button>
+                            </template>
+                          </div>
+                        </div>
+                        <div class="filter" x-show="view === 'compare'">
+                          <span class="filter-label">Axes</span>
+                          <div class="chips picks">
+                            <label class="pick"><span>Across</span>
+                              <select class="select chip-select small" @change="setAxis('cx', $event.target.value)">
+                                <template x-for="m in measures" :key="m.key"><option :value="m.key" x-text="m.label" :selected="compareKeys.x === m.key"></option></template>
+                              </select></label>
+                            <label class="pick"><span>Up</span>
+                              <select class="select chip-select small" @change="setAxis('cy', $event.target.value)">
+                                <template x-for="m in measures" :key="m.key"><option :value="m.key" x-text="m.label" :selected="compareKeys.y === m.key"></option></template>
+                              </select></label>
+                            <label class="pick"><span>Colour</span>
+                              <select class="select chip-select small" :class="{ on: compareKeys.c }" @change="setAxis('cc', $event.target.value)">
+                                <option value="" :selected="!compareKeys.c">One colour</option>
+                                <template x-for="m in measures" :key="m.key"><option :value="m.key" x-text="m.label" :selected="compareKeys.c === m.key"></option></template>
+                              </select></label>
+                          </div>
+                        </div>
+
+                        <div class="filter" x-show="view === 'spread'">
+                          <span class="filter-label">Group by</span>
+                          <div class="chips">
+                            <button type="button" class="chip small" :aria-pressed="group === 'region'" @click="setOption('group', 'region')">Region (HUC-2)</button>
+                            <button type="button" class="chip small" :aria-pressed="group === 'subregion'" @click="setOption('group', 'subregion')">Subregion (HUC-4)</button>
+                            <button type="button" class="chip small" :aria-pressed="group === 'state'" @click="setOption('group', 'state')">State</button>
+                          </div>
+                        </div>
+
+                        <div class="filter" x-show="view === 'seasons'">
+                          <span class="filter-label">Compare</span>
+                          <div class="chips picks">
+                            <label class="pick"><span>Across</span>
+                              <select class="select chip-select small" @change="setSeasons('pa', $event.target.value)">
+                                <template x-for="p in periods" :key="p.key"><option :value="p.key" x-text="p.label" :selected="pa === p.key"></option></template>
+                              </select></label>
+                            <label class="pick"><span>Up</span>
+                              <select class="select chip-select small" @change="setSeasons('pb', $event.target.value)">
+                                <template x-for="p in periods" :key="p.key"><option :value="p.key" x-text="p.label" :selected="pb === p.key"></option></template>
+                              </select></label>
+                          </div>
+                        </div>
+
+                        <div class="filter" x-show="view === 'coverage'">
+                          <span class="filter-label">Days with</span>
+                          <div class="chips">
+                            <template x-for="o in coverOptions" :key="o.key">
+                              <button type="button" class="chip small" :aria-pressed="coverKey === o.key" @click="setOption('cov', o.key)" x-text="o.label"></button>
+                            </template>
+                          </div>
+                        </div>
+                        <div class="filter" x-show="view === 'coverage'">
+                          <span class="filter-label">Order</span>
+                          <div class="chips">
+                            <button type="button" class="chip small" :aria-pressed="csort === 'region'" @click="setOption('csort', 'region')">By region</button>
+                            <button type="button" class="chip small" :aria-pressed="csort === 'first'" @click="setOption('csort', 'first')">First data first</button>
+                            <button type="button" class="chip small" :aria-pressed="csort === 'days'" @click="setOption('csort', 'days')">Most days first</button>
+                          </div>
+                        </div>
+
+                        <div class="filter" x-show="!['seasons', 'coverage'].includes(view)">
                           <span class="filter-label">Season</span>
                           <div class="chips">
                             <template x-for="p in seasons" :key="p.key">
@@ -601,7 +682,7 @@
                             </template>
                           </div>
                         </div>
-                        <div class="filter" x-show="lags.length > 1">
+                        <div class="filter" x-show="lags.length > 1 && view !== 'coverage'">
                           <span class="filter-label">Driver leads by</span>
                           <div class="chips">
                             <template x-for="l in lags" :key="l">
@@ -615,9 +696,28 @@
 
                       <div class="explore-bar">
                         <p class="explore-summary" aria-live="polite">
-                          <span class="spinner" x-show="loading" aria-hidden="true"></span>
+                          <span class="spinner" x-show="loading || busy" aria-hidden="true"></span>
                           <span x-text="summary || 'Loading the results…'"></span>
                         </p>
+                        <div class="map-options" x-show="view === 'compare'">
+                          <label class="check" x-show="canSplit" title="Small charts, one per HUC-2 region, each over the other sites in grey">
+                            <input type="checkbox" :checked="split" @change="setOption('split', $event.target.checked)"> One chart per region
+                          </label>
+                          <label class="check" x-show="canOne" title="A dashed line where the two values are equal">
+                            <input type="checkbox" :checked="one ?? true" @change="setOption('one', $event.target.checked)"> 1:1 line
+                          </label>
+                          <label class="check" x-show="canLog.x">
+                            <input type="checkbox" :checked="logx ?? autoLog.x" @change="setOption('logx', $event.target.checked)"> Log scale across
+                          </label>
+                          <label class="check" x-show="canLog.y">
+                            <input type="checkbox" :checked="logy ?? autoLog.y" @change="setOption('logy', $event.target.checked)"> Log scale up
+                          </label>
+                        </div>
+                        <div class="map-options" x-show="view === 'seasons' && canSplit">
+                          <label class="check" title="Small charts, one per HUC-2 region, each over the other sites in grey">
+                            <input type="checkbox" :checked="split" @change="setOption('split', $event.target.checked)"> One chart per region
+                          </label>
+                        </div>
                         <div class="map-options" x-show="view === 'map'">
                           <div class="segmented small" role="group" aria-label="Colour sites by">
                             <button type="button" :aria-pressed="colour === 'scale'" @click="setColour('scale')">Scale</button>
@@ -641,28 +741,88 @@
                         <div class="map-frame" :aria-busy="loading">
                           <div id="explore-map" class="explore-map" role="img" :aria-label="mapLabel"></div>
                         </div>
-                        <div class="legend" x-show="legend">
-                          <template x-if="legend && legend.kind === 'scale'">
-                            <div class="legend-scale">
-                              <span class="legend-title" x-text="legend.title"></span>
-                              <div class="legend-bar" :style="'background:' + legend.gradient"></div>
-                              <div class="legend-ticks"><span x-text="legend.low"></span><span x-text="legend.mid"></span><span x-text="legend.high"></span></div>
-                            </div>
-                          </template>
-                          <template x-if="legend && legend.kind === 'threshold'">
-                            <div class="legend-items">
-                              <template x-for="it in legend.items" :key="it.label">
-                                <span class="legend-item"><i class="dot" :style="'background:' + it.color"></i><span x-text="it.label"></span> <span class="count" x-text="it.n"></span></span>
-                              </template>
-                            </div>
-                          </template>
-                          <span class="legend-item" x-show="legend && legend.none"><i class="dot open"></i>No value <span class="count" x-text="legend && legend.none"></span></span>
+                      </div>
+                      <div class="view-panel" x-show="view === 'compare'">
+                        <div class="chart-frame" :aria-busy="loading || busy">
+                          <div id="explore-compare" class="explore-chart" role="img" :aria-label="'Compare. ' + summary"></div>
+                        </div>
+                      </div>
+                      <div class="view-panel" x-show="view === 'coverage'">
+                        <div class="chart-frame" :aria-busy="loading || busy">
+                          <div id="explore-coverage" class="explore-chart tall" role="img" :aria-label="'Coverage. ' + summary"></div>
+                        </div>
+                      </div>
+
+                      <!-- The legend of the map, of Compare's colours and of Coverage. -->
+                      <div class="legend" x-show="legend && ['map', 'compare', 'coverage'].includes(view)">
+                        <template x-if="legend && legend.kind === 'scale'">
+                          <div class="legend-scale">
+                            <span class="legend-title" x-text="legend.title"></span>
+                            <div class="legend-bar" :style="'background:' + legend.gradient"></div>
+                            <div class="legend-ticks"><span x-text="legend.low"></span><span x-text="legend.mid"></span><span x-text="legend.high"></span></div>
+                          </div>
+                        </template>
+                        <template x-if="legend && legend.kind === 'threshold'">
+                          <div class="legend-items">
+                            <template x-for="it in legend.items" :key="it.label">
+                              <span class="legend-item"><i class="dot" :style="'background:' + it.color"></i><span x-text="it.label"></span> <span class="count" x-text="it.n"></span></span>
+                            </template>
+                          </div>
+                        </template>
+                        <span class="legend-item" x-show="legend && legend.none"><i class="dot" :class="legend && legend.noneLabel ? 'none' : 'open'"></i><span x-text="legend && legend.noneLabel || 'No value'"></span> <span class="count" x-text="legend && legend.none"></span></span>
+                      </div>
+                      <p class="xsmall faint map-note" x-show="view === 'map'">
+                        <span x-show="note" x-text="note + ' '"></span>
+                        <span x-show="colour === 'scale'" x-text="legend && legend.locked ? 'Colours run from the 5th to the 95th percentile of every season and month.' : 'Colours run from the 5th to the 95th percentile; sites beyond take the end colours.'"></span>
+                        Click a site for its page.
+                      </p>
+                      <p class="xsmall faint map-note" x-show="view === 'compare'">
+                        Each dot is a site<span x-show="canOne && (one ?? true)">; the dashed line is where both values are equal</span>.
+                        The rank correlation runs from −1 to 1: how consistently one rises (or falls) with the other, on any scale.
+                        <span x-show="split && canSplit">Each small chart shows one region's sites over every other site in grey.</span>
+                        Click a site for its page.
+                      </p>
+                      <p class="xsmall faint map-note" x-show="view === 'coverage'">
+                        One row per site and one column per month, darker for more of the month's days with data (after the study's data rules); above, how many sites have data each month. Click a row for the site's page.
+                      </p>
+
+                      <div class="view-panel" x-show="view === 'spread'">
+                        <div class="chart-frame" :aria-busy="loading || busy">
+                          <div id="explore-spread" class="explore-chart" role="img" :aria-label="'Spread. ' + summary"></div>
                         </div>
                         <p class="xsmall faint map-note">
-                          <span x-show="note" x-text="note + ' '"></span>
-                          <span x-show="colour === 'scale'" x-text="legend && legend.locked ? 'Colours run from the 5th to the 95th percentile of every season and month.' : 'Colours run from the 5th to the 95th percentile; sites beyond take the end colours.'"></span>
-                          Click a site for its page.
+                          Each box runs from the lower to the upper quartile, with the median across it; the whiskers reach the furthest sites within one and a half box heights. Each dot is a site, and the number under each group is how many it has. Click a site for its page.
                         </p>
+                        <div class="table-wrap spread-table">
+                          <table class="table">
+                            <thead><tr><th x-text="{ region: 'Region', subregion: 'Subregion', state: 'State' }[group]"></th><th class="num">Sites</th><th class="num">Median</th><th class="num">Middle half</th><th class="num">Lowest – highest</th></tr></thead>
+                            <tbody>
+                              <template x-for="r in spreadRows" :key="r.key">
+                                <tr><td><b x-text="r.key"></b> <span class="muted" x-text="r.name"></span></td><td class="num" x-text="r.n"></td><td class="num" x-text="r.median"></td><td class="num" x-text="r.middle"></td><td class="num" x-text="r.range"></td></tr>
+                              </template>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div class="view-panel stack" x-show="view === 'seasons'">
+                        <div>
+                          <h3 class="view-h" x-text="periodName(pb) + ' against ' + periodName(pa)"></h3>
+                          <p class="xsmall faint">Each dot is a site; above the dashed line, it is higher in <span x-text="periodInSentence(pb)"></span>. Click a site for its page.</p>
+                          <div class="chart-frame" :aria-busy="loading || busy">
+                            <div id="explore-seasons" class="explore-chart" role="img" :aria-label="'Season against season. ' + summary"></div>
+                          </div>
+                        </div>
+                        <div>
+                          <h3 class="view-h">Through the year</h3>
+                          <p class="xsmall faint" x-text="profileNote"></p>
+                          <div id="explore-profile" class="explore-chart short" role="img" :aria-label="'Through the year. ' + profileNote"></div>
+                        </div>
+                        <div x-show="hasPairs">
+                          <h3 class="view-h">Every pair, every period</h3>
+                          <p class="xsmall faint" x-text="pairsNote"></p>
+                          <div id="explore-pairs" class="explore-chart auto" role="img" :aria-label="pairsNote"></div>
+                        </div>
                       </div>
 
                       <div class="table-panel" x-show="view === 'table'">
@@ -779,7 +939,7 @@
                             <template x-for="p in periods" :key="p.key"><option :value="p.key" x-text="p.label" :selected="p.key === period"></option></template>
                           </select>
                           <select class="select" style="width:auto" x-model="tableResponse" aria-label="Explaining" x-show="variables.length > 2">
-                            <template x-for="v in variables" :key="v.key"><option :value="v.key" x-text="'Explaining ' + v.label" :selected="v.key === tableResponse"></option></template>
+                            <template x-for="v in variables" :key="v.key"><option :value="v.key" x-text="'Explaining ' + inSentence(v.label)" :selected="v.key === tableResponse"></option></template>
                           </select>
                           <a class="btn" :href="downloadUrl('table')">CSV</a>
                         </div>

@@ -182,6 +182,60 @@ def test_build_a_study_and_read_its_results(api, fake_usgs):
     assert sum(fake_usgs.calls.values()) == before  # series lists and daily values all cached
 
 
+def test_summaries_across_sites_and_monthly_coverage(api):
+    sid = api.post("/api/studies", json=STUDY).json()["id"]
+    assert wait_for(api, api.post(f"/api/studies/{sid}/build").json()["id"])["state"] == "done"
+    table = api.get(f"/api/studies/{sid}/table").json()
+
+    # Across the sites, per period and ordered pair: count, median, quartiles, range.
+    s = api.get(f"/api/studies/{sid}/summary", params={"metric": "nmi"}).json()
+    assert s["period"][0] == "full" and set(s["metric"]) == {"nmi"}
+    assert {(r, d) for r, d in zip(s["response"], s["driver"], strict=True)} == {
+        ("nitrate", "streamflow"),
+        ("streamflow", "nitrate"),
+    }
+    i = next(
+        k
+        for k, (p, r) in enumerate(zip(s["period"], s["response"], strict=True))
+        if p == "full" and r == "nitrate"
+    )
+    vals = pd.Series([v for v in table["nmi_streamflow"] if v is not None])
+    assert s["sites"][i] == len(vals) and s["median"][i] == pytest.approx(vals.median())
+    assert s["p25"][i] == pytest.approx(vals.quantile(0.25)) and s["max"][i] == max(vals)
+
+    region = table["huc2"][0]
+    in_region = [
+        v
+        for v, h in zip(table["nmi_streamflow"], table["huc2"], strict=True)
+        if h == region and v is not None
+    ]
+    r = api.get(f"/api/studies/{sid}/summary", params={"metric": "nmi", "region": region}).json()
+    j = next(
+        k
+        for k, (p, x) in enumerate(zip(r["period"], r["response"], strict=True))
+        if p == "full" and x == "nitrate"
+    )
+    assert r["sites"][j] == len(in_region)
+
+    levels = api.get(f"/api/studies/{sid}/summary", params={"metric": "median"}).json()
+    assert set(levels["driver"]) == {""} and set(levels["response"]) == {"nitrate", "streamflow"}
+    assert api.get(f"/api/studies/{sid}/summary", params={"lag": 7}).status_code == 422
+
+    # Days per site and month on which both variables have a value (research figure 2).
+    cov = api.get(f"/api/studies/{sid}/coverage").json()
+    assert cov["variables"] == ["nitrate", "streamflow"]
+    assert cov["months"][0] == "2010-01" and len(cov["months"]) == 24
+    assert cov["month_days"][:2] == [31, 28] and sum(cov["month_days"]) == 730
+    k = cov["site_id"].index("USGS-01000001")
+    t = table["site_id"].index("USGS-01000001")
+    assert sum(cov["days"][k]) == table["paired_days_streamflow"][t]
+    flow = api.get(f"/api/studies/{sid}/coverage", params={"variables": "streamflow"}).json()
+    assert [sum(row) for row in flow["days"]] == [
+        table["days_streamflow"][table["site_id"].index(x)] for x in flow["site_id"]
+    ]
+    assert api.get(f"/api/studies/{sid}/coverage", params={"variables": "ph"}).status_code == 422
+
+
 def test_an_unsaved_definition_can_be_estimated(api):
     plan = api.post("/api/plan", json=STUDY).json()
     assert plan["sites"] == 4 and plan["requests"] >= 1 and plan["minutes"] >= 1

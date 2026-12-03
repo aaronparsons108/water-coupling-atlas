@@ -4,14 +4,14 @@
 
 import { esc, loadPlotly, token } from "./map.js";
 
-const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
+export const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
 
 // Series colours in a fixed order (never cycled past what the palette has).
 export function seriesColors() {
   return [token("--viz-1"), token("--viz-2"), token("--viz-3")];
 }
 
-function axis(extra = {}) {
+export function axis(extra = {}) {
   return {
     gridcolor: token("--viz-grid"),
     linecolor: token("--viz-axis"),
@@ -30,7 +30,7 @@ function axis(extra = {}) {
 
 // A log axis labelled at 1, 2 and 5 of each decade (only 1s when it spans many decades),
 // written out in full: 0.5, not a bare "5".
-function scale(log, values = []) {
+export function scale(log, values = []) {
   if (!log) return { type: "linear" };
   let lo = Infinity;
   let hi = -Infinity;
@@ -53,7 +53,7 @@ function scale(log, values = []) {
   return { type: "log", tickvals: ticks, ticktext: text };
 }
 
-function base(extra = {}) {
+export function base(extra = {}) {
   return {
     margin: { l: 8, r: 8, t: 8, b: 8 },
     paper_bgcolor: "rgba(0,0,0,0)",
