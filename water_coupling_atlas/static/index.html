@@ -565,6 +565,9 @@
                           <button type="button" :aria-pressed="view === 'coverage'" @click="setView('coverage')" title="When each site has data">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M9 10h11M4 14h6M12 18h8"/></svg>
                             Coverage</button>
+                          <button type="button" :aria-pressed="view === 'watershed'" @click="setView('watershed')" title="What the land and water use upstream of each site go with (GAGES 3)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19 9.5 8l4 6.5L16 11l5 8z"/><path d="M8 19c1.5-1.6 3.5-1.6 5 0s3.5 1.6 5 0"/></svg>
+                            Watershed</button>
                           <button type="button" :aria-pressed="view === 'table'" @click="setView('table')" title="Every site and its numbers">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                             Table</button>
@@ -572,7 +575,7 @@
                       </div>
 
                       <div class="filters">
-                        <div class="filter" x-show="['map', 'table', 'spread', 'seasons'].includes(view)">
+                        <div class="filter" x-show="['map', 'table', 'spread', 'seasons', 'watershed'].includes(view)">
                           <span class="filter-label">Show</span>
                           <div class="chips">
                             <template x-for="m in mainMeasures" :key="m.key">
@@ -653,6 +656,15 @@
                           </div>
                         </div>
 
+                        <div class="filter" x-show="view === 'watershed'">
+                          <span class="filter-label">Basins</span>
+                          <div class="chips">
+                            <button type="button" class="chip small" :aria-pressed="basins === 'all'" @click="setOption('basins', 'all')">All <span class="count" x-text="count(basinCounts.all)"></span></button>
+                            <button type="button" class="chip small" :aria-pressed="basins === 'ref'" @click="setOption('basins', 'ref')" title="GAGES 3 rates these gages' basins the least disturbed by people">Reference quality <span class="count" x-text="count(basinCounts.ref)"></span></button>
+                            <button type="button" class="chip small" :aria-pressed="basins === 'other'" @click="setOption('basins', 'other')">Other <span class="count" x-text="count(basinCounts.other)"></span></button>
+                          </div>
+                        </div>
+
                         <div class="filter" x-show="!['seasons', 'coverage'].includes(view)">
                           <span class="filter-label">Season</span>
                           <div class="chips">
@@ -713,7 +725,7 @@
                             <input type="checkbox" :checked="logy ?? autoLog.y" @change="setOption('logy', $event.target.checked)"> Log scale up
                           </label>
                         </div>
-                        <div class="map-options" x-show="view === 'seasons' && canSplit">
+                        <div class="map-options" x-show="['seasons', 'watershed'].includes(view) && canSplit">
                           <label class="check" title="Small charts, one per HUC-2 region, each over the other sites in grey">
                             <input type="checkbox" :checked="split" @change="setOption('split', $event.target.checked)"> One chart per region
                           </label>
@@ -734,6 +746,27 @@
                           <label class="check" title="Fill the HUC-2 regions that have sites">
                             <input type="checkbox" :checked="shade" @change="setOption('shade', $event.target.checked)"> Shade regions
                           </label>
+                        </div>
+
+                        <!-- Save a chart as a figure for a paper or poster, in the research's style. -->
+                        <div class="figure-menu" x-data="{ open: false }" x-show="figureList.length" @keydown.escape="open = false" @click.outside="open = false">
+                          <button type="button" class="btn small" :aria-expanded="open" aria-controls="figure-menu" @click="open = !open" title="Save a chart as a figure for a paper or poster">
+                            <span class="spinner" x-show="figureBusy" aria-hidden="true"></span>
+                            <svg x-show="!figureBusy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 15 3-3 3 2 4-5"/></svg>
+                            Figure</button>
+                          <div id="figure-menu" class="menu" x-show="open" x-transition.opacity>
+                            <p class="xsmall faint">In the research's style (matplotlib), with the study and its data sources written underneath.</p>
+                            <template x-for="f in figureList" :key="f.key">
+                              <div class="menu-row">
+                                <span class="small" x-text="f.label"></span>
+                                <div class="menu-actions">
+                                  <button type="button" class="btn small ghost" :disabled="!!figureBusy" @click="saveFigure(f.key, 'png', 150)" title="PNG at 150 dpi, for slides and screens">PNG</button>
+                                  <button type="button" class="btn small ghost" :disabled="!!figureBusy" @click="saveFigure(f.key, 'png', 300)" title="PNG at 300 dpi, for print">Print</button>
+                                  <button type="button" class="btn small ghost" :disabled="!!figureBusy" @click="saveFigure(f.key, 'svg', 150)" title="SVG: scales to any size, text stays editable">SVG</button>
+                                </div>
+                              </div>
+                            </template>
+                          </div>
                         </div>
                       </div>
 
@@ -823,6 +856,58 @@
                           <p class="xsmall faint" x-text="pairsNote"></p>
                           <div id="explore-pairs" class="explore-chart auto" role="img" :aria-label="pairsNote"></div>
                         </div>
+                      </div>
+
+                      <div class="view-panel stack" x-show="view === 'watershed'">
+                        <div>
+                          <h3 class="view-h">What goes with it</h3>
+                          <p class="xsmall faint" x-text="factorNote"></p>
+                          <div class="ranked" role="group" aria-label="Watershed factors, ranked by their correlation with the measure">
+                            <template x-for="r in factorRows" :key="r.key">
+                              <button type="button" class="ranked-row" :aria-pressed="r.selected" :title="r.definition" :aria-label="r.title" @click="setFactor(r.key)">
+                                <span class="ranked-label"><span class="ranked-name" x-text="r.label"></span><span class="xsmall faint" x-text="r.unit"></span></span>
+                                <span class="ranked-track" aria-hidden="true">
+                                  <i class="ranked-zero" :style="'left:' + r.zero"></i>
+                                  <template x-if="r.from"><i class="ranked-ci" :class="r.sign" :style="'left:' + r.from + ';width:' + r.width"></i></template>
+                                  <template x-if="r.dot"><i class="ranked-dot" :class="r.sign" :style="'left:' + r.dot"></i></template>
+                                </span>
+                                <span class="ranked-value" aria-hidden="true"><b x-text="r.text"></b><span class="xsmall faint" x-text="r.rho === null ? 'too few sites' : plural(r.n, 'site')"></span></span>
+                              </button>
+                            </template>
+                            <div class="ranked-axis" aria-hidden="true">
+                              <span></span>
+                              <span class="ranked-ticks"><span x-text="factorScale.low"></span><span>0</span><span x-text="factorScale.high"></span></span>
+                              <span></span>
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <h3 class="view-h" x-text="wscatter.title"></h3>
+                          <p class="xsmall faint" x-text="wscatter.note"></p>
+                          <div class="chart-frame" :aria-busy="loading || busy">
+                            <div id="explore-wscatter" class="explore-chart" role="img" :aria-label="wscatter.title + '. ' + wscatter.note"></div>
+                          </div>
+                        </div>
+                        <div>
+                          <h3 class="view-h" x-text="'Where: ' + (factorRows.find((r) => r.selected)?.label || '')"></h3>
+                          <p class="xsmall faint">Regions with sites are shaded. Click a site for its page.</p>
+                          <div class="map-frame" :aria-busy="loading || busy">
+                            <div id="explore-wmap" class="explore-map" role="img" :aria-label="'Map of ' + (factorRows.find((r) => r.selected)?.label || 'the factor')"></div>
+                          </div>
+                          <div class="legend" x-show="wlegend">
+                            <div class="legend-scale">
+                              <span class="legend-title" x-text="wlegend && wlegend.title"></span>
+                              <div class="legend-bar" :style="wlegend ? 'background:' + wlegend.gradient : ''"></div>
+                              <div class="legend-ticks"><span x-text="wlegend && wlegend.low"></span><span x-text="wlegend && wlegend.mid"></span><span x-text="wlegend && wlegend.high"></span></div>
+                            </div>
+                            <span class="legend-item" x-show="wlegend && wlegend.none"><i class="dot open"></i><span>No value</span> <span class="count" x-text="wlegend && wlegend.none"></span></span>
+                          </div>
+                        </div>
+                        <p class="xsmall faint map-note">
+                          Watershed factors from <a :href="factorSource ? factorSource.url : '#'" target="_blank" rel="noopener">GAGES 3</a> (Carlisle, 2026, a USGS data release): the land and water use upstream of each gage, in the decade its flow record ends.
+                          Sites it doesn't cover (outside the lower 48, or not stream gages) have no values.
+                          The factors move together (row crops and nitrate, cities and wastewater plants), so read a correlation as a lead, not a cause.
+                        </p>
                       </div>
 
                       <div class="table-panel" x-show="view === 'table'">

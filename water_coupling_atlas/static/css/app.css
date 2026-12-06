@@ -1656,7 +1656,7 @@ details.more .body {
   background: var(--viz-none);
 }
 
-/* Six views: one row on a wide screen, rows of three on a phone. */
+/* Seven views: one row on a wide screen, rows of four on a phone. */
 .explore-head {
   flex-wrap: wrap;
 }
@@ -1726,6 +1726,165 @@ details.more .body {
 .spread-table {
   margin-top: var(--sp-3);
   max-height: 380px;
+}
+
+/* Save a chart as a figure: a small menu, one row per chart on show. */
+.figure-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.figure-menu .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: min(380px, calc(100vw - 32px));
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.figure-menu .menu p {
+  margin: 0;
+}
+
+.menu-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+
+.menu-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* Watershed: each factor's rank correlation, a dot on a line from -1 to 1 with its
+   95% interval; the row is the button that shows the factor. */
+.ranked {
+  display: grid;
+  gap: 2px;
+}
+
+.ranked-row,
+.ranked-axis {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 6.5rem;
+  grid-template-areas: "label track value";
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 6px var(--sp-2);
+}
+
+.ranked-row {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ranked-row:hover {
+  background: var(--surface-2);
+}
+
+.ranked-row[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.ranked-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ranked-label {
+  grid-area: label;
+  display: grid;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.ranked-name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ranked-track {
+  grid-area: track;
+  position: relative;
+  height: 18px;
+}
+
+.ranked-zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--viz-axis);
+}
+
+.ranked-ci {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: var(--radius-pill);
+  opacity: 0.45;
+}
+
+.ranked-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+}
+
+.ranked-ci.pos,
+.ranked-dot.pos {
+  background: var(--viz-above);
+}
+
+.ranked-ci.neg,
+.ranked-dot.neg {
+  background: var(--viz-below);
+}
+
+.ranked-value {
+  grid-area: value;
+  display: grid;
+  justify-items: end;
+  line-height: 1.25;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranked-axis {
+  padding-block: 0;
+}
+
+.ranked-ticks {
+  grid-area: track;
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .spread-table td.num,
@@ -2028,12 +2187,48 @@ dialog.drawer[open] {
 
   .segmented.views {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
   }
 
+  /* Icon above the word, like a tab bar, so four fit across. */
   .segmented.views button {
+    flex-direction: column;
     justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px 2px;
+    font-size: var(--fs-xs);
+  }
+
+  /* Watershed: the factor and its number on one line, the dot under them. */
+  .ranked-row,
+  .ranked-axis {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "label value"
+      "track track";
+    gap: 2px var(--sp-3);
+  }
+
+  .ranked-axis > span:not(.ranked-ticks) {
+    display: none;
+  }
+
+  .figure-menu {
+    margin-left: 0;
+  }
+
+  /* A sheet along the bottom of the screen, whichever side the button wrapped to. */
+  .figure-menu .menu {
+    position: fixed;
+    left: var(--sp-3);
+    right: var(--sp-3);
+    top: auto;
+    bottom: var(--sp-3);
+    width: auto;
+    max-height: 70vh;
+    overflow-y: auto;
   }
 
   .explore-chart {

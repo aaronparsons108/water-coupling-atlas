@@ -67,6 +67,23 @@ def test_rank_correlation_matches_scipy_with_ties_and_gaps():
     assert js("s.spearman([1, 2, 3], [5, 5, 5])") is None  # one side never changes
 
 
+def test_rank_correlation_interval():
+    x = [*LEVELS.tolist(), None]
+    y = [*SCORES.tolist(), 0.5]
+    got = js(f"s.spearmanInterval({json.dumps(x)}, {json.dumps(y)})")
+    rho = spearmanr(LEVELS, SCORES).statistic
+    n = len(LEVELS)
+    half = 1.96 * np.sqrt(1.06 / (n - 3))
+    assert got["n"] == n and got["rho"] == pytest.approx(rho)
+    assert got["lo"] == pytest.approx(np.tanh(np.arctanh(rho) - half))
+    assert got["hi"] == pytest.approx(np.tanh(np.arctanh(rho) + half))
+    assert got["lo"] < got["rho"] < got["hi"]
+    few = js("s.spearmanInterval([1, 2, 3, 4], [1, 3, 2, 4])")
+    assert few["n"] == 4 and few["rho"] == pytest.approx(0.8) and few["lo"] is None
+    same = js("s.spearmanInterval([...Array(12).keys()], [...Array(12).keys()])")
+    assert same["rho"] == pytest.approx(1) and same["lo"] == same["hi"] == same["rho"]
+
+
 def test_log_axes_only_for_positive_values_spanning_decades():
     assert js(f"s.wantsLog({LEVELS.tolist()})") is True
     assert js(f"s.wantsLog({[0.0, *SCORES.tolist()]})") is False  # a zero: never log

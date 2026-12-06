@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
+from .. import factors
 from ..analysis.periods import BY_KEY, STANDARD
+from ..exports import figures
 from ..exports.tables import metadata_lines, period_label, site_table, to_csv
 from ..studies.model import Study, StudyIn
 from ..studies.store import StudyNotFound, StudyStore
@@ -315,6 +317,26 @@ def study_coverage(
     }
 
 
+@router.get("/studies/{study_id}/factors")
+def study_factors(study_id: str, request: Request) -> dict:
+    """Watershed factors for each of the study's sites, from GAGES 3 (Carlisle, 2026): row
+    crops and cities upstream, permitted discharges, withdrawals, canals, artificial flow
+    paths, major dams and reservoir storage change, each with its rank class in the gage's
+    ecoregion and size class, and whether the gage is reference quality. Sites GAGES 3
+    doesn't describe (outside the lower 48, or not stream gages) have no values. One row
+    per site, in the order of ``/sites``."""
+    _built(request, study_id)
+    site_ids = _store(request).frame(study_id, "sites")["site_id"].astype(str).tolist()
+    t = factors.for_sites(site_ids)
+    source = factors.provenance()
+    return {
+        "factors": factors.catalog(),
+        "source": {k: source.get(k) for k in ("citation", "url", "license", "file")},
+        "matched": int(t["in_gages3"].sum()),
+        **columns(t),
+    }
+
+
 def _table(request, study, info, period, response, lag) -> pd.DataFrame:
     keys = _variable_keys(info)
     response = response or study.response
@@ -454,6 +476,29 @@ def export_quality(study_id: str, request: Request) -> Response:
     return _csv(
         to_csv(_store(request).frame(study_id, "quality"), lines),
         f"{_file_stem(study)}_quality.csv",
+    )
+
+
+@router.post("/studies/{study_id}/figure")
+def export_figure(
+    study_id: str,
+    spec: Annotated[figures.FigureSpec, Body()],
+    request: Request,
+    fmt: Annotated[Literal["png", "svg"], Query(alias="format")] = "png",
+    dpi: Annotated[int, Query(ge=72, le=600, description="150 for screens, 300 for print")] = 150,
+) -> Response:
+    """A view as a figure for a paper or poster, in the research's matplotlib style: the
+    page sends what it shows (the numbers, the colour range, the labels; see
+    ``exports/figures.py`` for each kind), and gets back a PNG or an SVG with the study,
+    the build and the data sources written under it."""
+    study, info = _built(request, study_id)
+    credit = figures.footer(study.model_dump(mode="json"), info, gages3=spec.gages3)
+    data = figures.render(spec, fmt=fmt, dpi=dpi, credit=credit)
+    name = f"{_file_stem(study)}_{spec.name}.{fmt}"
+    return Response(
+        data,
+        media_type=figures.MEDIA[fmt],
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

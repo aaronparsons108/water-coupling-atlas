@@ -1,12 +1,14 @@
-// Explore: a built study's results for any period, region and measure, six ways: a map;
+// Explore: a built study's results for any period, region and measure, seven ways: a map;
 // one measure against another (Compare); a measure's spread by region or state (Spread);
 // season against season, through the year, and every pair in every period (Seasons); when
-// the data overlap (Coverage); and a table. Plus a page for each site. Everything chosen is
-// kept in the address (after the "?"), so a view can be bookmarked or shared and comes
-// back as it was.
+// the data overlap (Coverage); what the land and water use upstream go with (Watershed);
+// and a table. Plus a page for each site. Everything chosen is kept in the address (after
+// the "?"), so a view can be bookmarked or shared and comes back as it was. Each chart can
+// be saved as a figure in the research's style (figure.js).
 
 import { api } from "./api.js";
 import { drawPeriods, drawScatter, drawSeries, purge, seriesColors, seriesLog } from "./charts.js";
+import { downloadFigure, researchCmap, slug } from "./figure.js";
 import { count, date, inSentence, plural, value } from "./format.js";
 import {
   drawMetricMap,
@@ -20,9 +22,21 @@ import {
   token,
 } from "./map.js";
 import { drawCompare, drawCoverage, drawPairs, drawProfile, drawSpread } from "./plots.js";
-import { aboveLine, allPositive, boxStats, missing, quantile, sortedValues, spearman, wantsLog } from "./stats.js";
+import {
+  aboveLine,
+  allPositive,
+  boxStats,
+  missing,
+  quantile,
+  sortedValues,
+  spearman,
+  spearmanInterval,
+  wantsLog,
+} from "./stats.js";
+import { toast } from "./ui.js";
 
-const VIEWS = ["map", "compare", "spread", "seasons", "coverage", "table"];
+const VIEWS = ["map", "compare", "spread", "seasons", "coverage", "watershed", "table"];
+const BASINS = ["all", "ref", "other"];
 const GROUPS = { region: ["region", "regions"], subregion: ["subregion", "subregions"], state: ["state", "states"] };
 // A measure's key is its metric then the variable (median_streamflow) or, for a pair, the
 // driver (nmi_streamflow). Longer prefixes first: "paired_days_" before "days_".
@@ -67,6 +81,39 @@ const TINY = {
   ),
 };
 const MAX_ROWS = 200;
+
+// "+0.34", "−0.33" (a true minus sign)
+function signed(v) {
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)}`;
+}
+
+// A watershed factor's value in words: "75.1% of basin", "0.12 per km²".
+function factorText(f, v) {
+  if (missing(v)) return "no value";
+  const s = v === 0 ? "0" : value(v);
+  if (f.unit.startsWith("% ")) return `${s}% ${f.unit.slice(2)}`;
+  return f.unit ? `${s} ${f.unit}` : s;
+}
+
+// Colours from the 5th to the 95th percentile of `sorted` (log when a level spans more
+// than 20 times), as the map and Compare colour sites; and the legend that goes with it.
+function colourScale(sorted, { level = true, title = "" } = {}) {
+  const lo = quantile(sorted, 0.05);
+  const hi = quantile(sorted, 0.95);
+  const log = level && sorted.length > 0 && sorted[0] > 0 && hi / lo > 20;
+  const f = (v) => (log ? Math.log10(v) : v);
+  const span = f(hi) - f(lo);
+  const stops = rampStops();
+  return {
+    lo,
+    hi,
+    log,
+    stops,
+    at: (v) => rampColor(span > 0 ? (f(v) - f(lo)) / span : 0.5, stops),
+    mid: log ? 10 ** ((Math.log10(lo) + Math.log10(hi)) / 2) : (lo + hi) / 2,
+    title: `${title}${log ? ", log scale" : ""}`,
+  };
+}
 
 // Every measure the table has for one response, in plain words. `main` ones are chips;
 // the rest sit under "More".
@@ -167,6 +214,8 @@ export function explore(getStudy) {
   const pooled = new Map(); // one measure in every period (the map's fixed colours)
   const sums = new Map(); // metric|lag|region -> the summary across sites
   const covers = new Map(); // variables -> days per site and month
+  let facts = null; // the study's watershed factors (GAGES 3)
+  let FIGS = {}; // what each chart on show draws, for saving as a figure
   let seq = 0;
   let drawSeq = 0;
   let siteSeq = 0;
@@ -206,6 +255,18 @@ export function explore(getStudy) {
     hasPairs: false,
     cov: "",
     csort: "region",
+    // Watershed: the factor shown, which basins, and what the ranked list draws.
+    fx: "pct_ag",
+    basins: "all",
+    basinCounts: { all: 0, ref: 0, other: 0 },
+    factorRows: [],
+    factorNote: "",
+    factorSource: null,
+    factorScale: { low: "", high: "" },
+    wscatter: { title: "", note: "" },
+    wlegend: null,
+    figureList: [],
+    figureBusy: "",
 
     periods: [],
     regionNames: {},
@@ -249,6 +310,8 @@ export function explore(getStudy) {
       this.pb = p.b || "spring";
       this.cov = p.cov || "";
       this.csort = ["first", "days"].includes(p.order) ? p.order : "region";
+      this.fx = p.f || "pct_ag";
+      this.basins = BASINS.includes(p.basins) ? p.basins : "all";
       this.response = p.response || this.study?.response || "";
       this.lag = Number(p.lag) || 0;
       this.metric = p.metric || "";
@@ -279,6 +342,7 @@ export function explore(getStudy) {
         pooled.clear();
         sums.clear();
         covers.clear();
+        facts = null;
         this.load();
       });
       if (p.site) this.openSite(p.site);
@@ -551,7 +615,7 @@ export function explore(getStudy) {
         if (this.logx !== null) q.set("lx", this.logx ? "1" : "0");
         if (this.logy !== null) q.set("ly", this.logy ? "1" : "0");
       }
-      if (this.split && ["compare", "seasons"].includes(this.view)) q.set("split", "1");
+      if (this.split && ["compare", "seasons", "watershed"].includes(this.view)) q.set("split", "1");
       if (this.view === "spread" && this.group !== "region") q.set("group", this.group);
       if (this.view === "seasons") {
         if (this.pa !== "fall") q.set("a", this.pa);
@@ -560,6 +624,10 @@ export function explore(getStudy) {
       if (this.view === "coverage") {
         if (this.cov && this.cov !== this.coverOptions[0]?.key) q.set("cov", this.cov);
         if (this.csort !== "region") q.set("order", this.csort);
+      }
+      if (this.view === "watershed") {
+        if (this.fx !== "pct_ag") q.set("f", this.fx);
+        if (this.basins !== "all") q.set("basins", this.basins);
       }
       if (this.siteId) q.set("site", this.siteId);
       const tail = q.toString();
@@ -593,6 +661,13 @@ export function explore(getStudy) {
     coverageFor(variables) {
       const q = new URLSearchParams({ variables });
       return this.cached(covers, variables, `/api/studies/${this.study.id}/coverage?${q}`);
+    },
+    factorsFor() {
+      facts ??= api(`/api/studies/${this.study.id}/factors`).catch((e) => {
+        facts = null;
+        throw e;
+      });
+      return facts;
     },
 
     async load() {
@@ -681,8 +756,11 @@ export function explore(getStudy) {
         spread: this.drawSpreadView,
         seasons: this.drawSeasonsView,
         coverage: this.drawCoverageView,
+        watershed: this.drawWatershedView,
       };
       const fn = views[this.view] || this.drawMapOrTable;
+      FIGS = {};
+      this.figureList = [];
       this.busy = true;
       try {
         await fn.call(this, mine);
@@ -691,6 +769,33 @@ export function explore(getStudy) {
       } finally {
         if (mine === drawSeq) this.busy = false;
       }
+    },
+
+    // ---- figures ------------------------------------------------------------------------
+    // A chart that has just been drawn offers itself as a figure (if its draw is current).
+    addFigure(mine, key, label, spec) {
+      if (mine !== drawSeq) return;
+      FIGS[key] = { region_names: this.regionNames, ...spec };
+      this.figureList = [...this.figureList.filter((f) => f.key !== key), { key, label }];
+    },
+    async saveFigure(key, format, dpi) {
+      const spec = FIGS[key];
+      if (!spec || this.figureBusy) return;
+      this.figureBusy = `${key}|${format}|${dpi}`;
+      try {
+        const name = await downloadFigure(this.study.id, spec, { format, dpi });
+        toast(`Saved ${name}`);
+      } catch (e) {
+        toast(e.message, "danger");
+      } finally {
+        this.figureBusy = "";
+      }
+    },
+    nums(idx, col) {
+      return idx.map((i) => (missing(col?.[i]) ? null : col[i]));
+    },
+    regionsOf(idx) {
+      return idx.map((i) => T.huc2[i] || null);
     },
 
     // The chart element of the view on show, once it has a size (or null).
@@ -708,7 +813,7 @@ export function explore(getStudy) {
       return el && el.offsetWidth && mine === drawSeq ? el : null;
     },
 
-    async drawMapOrTable() {
+    async drawMapOrTable(mine) {
       const m = this.info;
       if (!m) return;
       const idx = this.rows();
@@ -734,6 +839,17 @@ export function explore(getStudy) {
       const color = new Array(T.site_id.length).fill(null);
       let groups;
       this.autoThreshold = niceRound(med);
+      const fig = {
+        kind: "map",
+        name: slug("map", this.period, m.key, this.region),
+        title: `${m.label}, ${this.periodLabel}${this.where}`,
+        lon: this.nums(idx, T.lon),
+        lat: this.nums(idx, T.lat),
+        value: this.nums(idx, vals),
+        region: this.regionsOf(idx),
+        shade: this.shade ? Object.keys(this.counts).filter(Boolean) : [],
+        focus: this.region || null,
+      };
       if (this.colour === "threshold") {
         const t = this.threshold ?? this.autoThreshold ?? 0;
         const above = has.filter((i) => vals[i] > t);
@@ -754,6 +870,8 @@ export function explore(getStudy) {
           ],
           none: none.length ? count(none.length) : "",
         };
+        fig.threshold = t;
+        fig.threshold_labels = [`Above ${tt}`, `${tt} or less`];
       } else {
         let src = sorted;
         if (this.lock) {
@@ -792,28 +910,12 @@ export function explore(getStudy) {
           none: none.length ? count(none.length) : "",
           locked: this.lock,
         };
+        if (lo !== null) fig.scale = { lo, hi, log, cmap: researchCmap(m), label: this.legend.title };
       }
 
-      // Frame: the region chosen; or the sites, when they sit in one part of the lower 48;
-      // else the whole country (with Alaska and Hawaii as insets).
-      let bounds = null;
-      if (this.region) {
-        const r = OUT.find((x) => x.huc2 === this.region);
-        bounds = r ? regionBounds(r) : null;
-      }
-      if (!bounds) {
-        let b = null;
-        let wide = false;
-        for (const i of idx) {
-          const x = T.lon[i];
-          const y = T.lat[i];
-          if (missing(x) || missing(y)) continue;
-          if (!(y >= 24 && y <= 50 && x >= -125.5 && x <= -66.5)) wide = true;
-          b = b ? [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)] : [x, x, y, y];
-        }
-        if (b && !wide && b[1] - b[0] <= 28 && b[3] - b[2] <= 13) bounds = b;
-      }
-      const off = bounds ? 0 : idx.filter((i) => !onUsMap(T.lon[i], T.lat[i])).length;
+      if (sorted.length) this.addFigure(mine, "map", "Map", { ...fig, subtitle: this.summary });
+
+      const { bounds, off } = this.frameFor(idx);
       this.note = off
         ? `${plural(off, "site")} in Puerto Rico or the Pacific islands ${off === 1 ? "isn't" : "aren't"} on this map; ${off === 1 ? "it's" : "they're"} in the table.`
         : "";
@@ -836,6 +938,31 @@ export function explore(getStudy) {
       } catch (e) {
         this.error = e.message;
       }
+    },
+
+    // A map's frame: the region chosen; or the sites, when they sit in one part of the
+    // lower 48; else the whole country (with Alaska and Hawaii as insets). `off`: sites the
+    // whole-country map can't show (Puerto Rico, the Pacific islands).
+    frameFor(idx) {
+      let bounds = null;
+      if (this.region) {
+        const r = OUT.find((x) => x.huc2 === this.region);
+        bounds = r ? regionBounds(r) : null;
+      }
+      if (!bounds) {
+        let b = null;
+        let wide = false;
+        for (const i of idx) {
+          const x = T.lon[i];
+          const y = T.lat[i];
+          if (missing(x) || missing(y)) continue;
+          if (!(y >= 24 && y <= 50 && x >= -125.5 && x <= -66.5)) wide = true;
+          b = b ? [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)] : [x, x, y, y];
+        }
+        if (b && !wide && b[1] - b[0] <= 28 && b[3] - b[2] <= 13) bounds = b;
+      }
+      const off = bounds ? 0 : idx.filter((i) => !onUsMap(T.lon[i], T.lat[i])).length;
+      return { bounds, off };
     },
 
     // ---- Compare: one measure against another --------------------------------------------
@@ -867,6 +994,7 @@ export function explore(getStudy) {
       // Colour: one colour, or a third measure on the blue scale (5th-95th percentile).
       let color = null;
       let drawOrder = order;
+      let figScale = null;
       if (mc) {
         const C = T[mc.key] || [];
         const has = order.filter((i) => !missing(C[i]));
@@ -891,6 +1019,7 @@ export function explore(getStudy) {
           none: order.length > has.length ? count(order.length - has.length) : "",
           noneLabel: "No colour value",
         };
+        if (lo !== null) figScale = { lo, hi, log, cmap: researchCmap(mc), label: axisTitle(mc, log) };
       }
 
       let panels = null;
@@ -924,6 +1053,24 @@ export function explore(getStudy) {
         s += `; ${count(a.above)} above the 1:1 line, ${count(a.below)} below`;
       }
       this.summary = `${s}.`;
+      const split = Boolean(panels);
+      this.addFigure(mine, "compare", split ? "Compare, one chart per region" : "Compare", {
+        kind: "scatter",
+        name: slug("compare", this.period, mx.key, my.key, split && "regions"),
+        title: `${my.label} against ${inSentence(mx.label)}, ${this.periodLabel}${this.where}`,
+        subtitle: this.summary,
+        x: this.nums(idx, X),
+        y: this.nums(idx, Y),
+        region: this.regionsOf(idx),
+        colour: figScale ? this.nums(idx, T[mc.key]) : null,
+        scale: figScale,
+        xlabel: axisTitle(mx, logX),
+        ylabel: axisTitle(my, logY),
+        logx: logX,
+        logy: logY,
+        one,
+        split,
+      });
 
       const el = await this.chart("explore-compare", mine);
       if (!el) return;
@@ -983,6 +1130,16 @@ export function explore(getStudy) {
       this.summary =
         `${this.periodLabel}${this.where}: ${plural(idx.length, "site")} in ${plural(groups.length, one, many)}` +
         (top ? `; the highest median (3 or more sites) is ${top.key}${top.name ? ` ${top.name}` : ""}, ${withUnit(m, top.stats.median)}.` : ".");
+      this.addFigure(mine, "spread", "Spread", {
+        kind: "box",
+        name: slug("spread", this.period, m.key, this.group, this.region),
+        title: `${m.label} by ${one}, ${this.periodLabel}${this.where}`,
+        subtitle: this.summary,
+        groups: groups.map((g) => ({ key: g.key, label: g.name, values: g.idx.map((i) => V[i]) })),
+        ylabel: axisTitle(m, log),
+        log,
+        by_region: this.group === "region",
+      });
       const text = new Array(T.site_id.length);
       for (const i of idx) text[i] = this.hover(m, i, V[i]);
       const el = await this.chart("explore-spread", mine);
@@ -1049,6 +1206,21 @@ export function explore(getStudy) {
           })
           .filter((p) => p.idx.length);
       }
+      this.addFigure(mine, "seasons", `${lb} against ${la}`, {
+        kind: "scatter",
+        name: slug("seasons", this.pb, "vs", this.pa, m.key, panels && "regions"),
+        title: `${m.label}${this.where}: ${lb} against ${la}`,
+        subtitle: this.summary,
+        x: this.nums(idx, X),
+        y: this.nums(idx, Y),
+        region: this.regionsOf(idx),
+        xlabel: `${la}: ${axisTitle(m, log)}`,
+        ylabel: `${lb}: ${axisTitle(m, log)}`,
+        logx: log,
+        logy: log,
+        one: true,
+        split: Boolean(panels),
+      });
       const el1 = await this.chart("explore-seasons", mine);
       if (el1) {
         await drawCompare(el1, {
@@ -1088,6 +1260,22 @@ export function explore(getStudy) {
         `${m.label}${this.where}: the line is the sites' median in each month, the band the middle half ` +
         `of the sites${full ? `, the dashed line the full record (${withUnit(m, full.median)})` : ""}` +
         `${ctx ? "; dotted, every site in the study" : ""}.`;
+      if (rows.some(Boolean)) {
+        this.addFigure(mine, "profile", "Through the year", {
+          kind: "profile",
+          name: slug("year", m.key, this.region),
+          title: `${m.label}${this.where}, through the year`,
+          subtitle: this.profileNote,
+          ticks: months.map((p) => TICKS[p.key]),
+          median: rows.map((r) => r?.median ?? null),
+          p25: rows.map((r) => r?.p25 ?? null),
+          p75: rows.map((r) => r?.p75 ?? null),
+          context: ctxRows ? ctxRows.map((r) => r?.median ?? null) : null,
+          full: full?.median ?? null,
+          ylabel: axisTitle(m, logP),
+          log: logP,
+        });
+      }
       const el2 = await this.chart("explore-profile", mine);
       if (el2) {
         await drawProfile(el2, {
@@ -1155,6 +1343,26 @@ export function explore(getStudy) {
       }
       const metricName = { nmi: "how much one variable explains another", mi: "mutual information (nats)", nmi_fd: "uncorrected normalized MI", nmi_p: "the permutation p-value", paired_days: "days with both" }[metric] || metric;
       this.pairsNote = `The median across the sites${this.where} of ${metricName}, for every pair and period. Click a cell to show that pair.`;
+      const zs = z.flat().filter((v) => !missing(v));
+      if (pairs.length && zs.length) {
+        const plain = (p) => `${this.variables.find((v) => v.key === p.driver)?.label || p.driver} explains ${inSentence(varOf(p.response)?.label || p.response)}`;
+        this.addFigure(mine, "pairs", "Every pair, every period", {
+          kind: "pairs",
+          name: slug("pairs", metric, this.region),
+          title: `Every pair, every period${this.where}`,
+          subtitle: this.pairsNote.replace(" Click a cell to show that pair.", ""),
+          rows: pairs.map(plain),
+          cols: keys.map((k) => TICKS[k] || k),
+          z,
+          text: cellText,
+          scale: {
+            lo: Math.min(...zs),
+            hi: Math.max(...zs),
+            cmap: metric === "paired_days" ? "Blues" : "viridis",
+            label: `Median across the sites: ${metricName}`,
+          },
+        });
+      }
       const el3 = pairs.length ? await this.chart("explore-pairs", mine) : null;
       if (el3) {
         await drawPairs(el3, {
@@ -1234,6 +1442,19 @@ export function explore(getStudy) {
         high: "every day",
         none: "",
       };
+      if (rows.length) {
+        this.addFigure(mine, "coverage", "Coverage", {
+          kind: "coverage",
+          name: slug("coverage", key.replace(",", "-"), this.region),
+          title: `Days with ${opt.phrase}${this.where}, month by month`,
+          subtitle: this.summary,
+          months,
+          z,
+          counts,
+          bands: groups.map((g) => ({ label: g.label, start: g.from, stop: g.to })),
+          label: this.legend.title,
+        });
+      }
       const el = await this.chart("explore-coverage", mine);
       if (!el) return;
       await drawCoverage(el, {
@@ -1243,6 +1464,229 @@ export function explore(getStudy) {
         counts,
         groups,
         onRow: (n) => rows[n] && this.openSite(T.site_id[rows[n].i]),
+      });
+    },
+
+    // ---- Watershed: what the land and water use upstream go with ------------------------
+    // GAGES 3 describes the basin above each gage: row crops, cities, discharges, canals,
+    // dams... For the measure on show: how each factor rank-correlates with it across the
+    // sites (with a 95% interval), the chosen factor against it site by site, and a map of
+    // the factor (research figure 18).
+    setFactor(key) {
+      if (key === this.fx) return;
+      this.fx = key;
+      this.draw();
+      this.sync();
+    },
+
+    async drawWatershedView(mine) {
+      const m = this.info;
+      this.legend = null;
+      if (!m) return;
+      const F = await this.factorsFor();
+      if (mine !== drawSeq) return;
+      this.factorSource = F.source;
+      const pos = new Map(F.site_id.map((id, k) => [id, k]));
+      const col = (key) => {
+        const c = F[key] || [];
+        return T.site_id.map((id) => (pos.has(id) ? c[pos.get(id)] : null));
+      };
+      const ref = col("reference");
+      const base = this.rows();
+      const known = base.filter((i) => ref[i] === true || ref[i] === false);
+      this.basinCounts = {
+        all: base.length,
+        ref: known.filter((i) => ref[i] === true).length,
+        other: known.filter((i) => ref[i] === false).length,
+      };
+      const idx = this.basins === "ref" ? known.filter((i) => ref[i] === true) : this.basins === "other" ? known.filter((i) => ref[i] === false) : base;
+      const Y = T[m.key] || [];
+      const X = {};
+      const rank = {};
+      for (const f of F.factors) {
+        X[f.key] = col(f.key);
+        rank[f.key] = col(`${f.key}_rank`);
+      }
+
+      // 1. Each factor's rank correlation with the measure, strongest positive first.
+      const rows = F.factors.map((f) => ({ ...f, ...spearmanInterval(idx.map((i) => X[f.key][i]), idx.map((i) => Y[i])) }));
+      rows.sort((a, b) => (b.rho ?? -2) - (a.rho ?? -2));
+      const fx = rows.some((r) => r.key === this.fx) ? this.fx : rows[0]?.key;
+      const f = rows.find((r) => r.key === fx);
+      const reach = Math.max(0.5, ...rows.flatMap((r) => [r.rho, r.lo, r.hi]).filter((v) => !missing(v)).map(Math.abs));
+      const span = Math.ceil(reach * 4) / 4;
+      const at = (v) => `${((v + span) / (2 * span)) * 100}%`;
+      this.factorRows = rows.map((r) => ({
+        key: r.key,
+        label: r.label,
+        unit: r.unit,
+        definition: r.definition,
+        selected: r.key === fx,
+        rho: r.rho,
+        text: r.rho === null ? "–" : signed(r.rho),
+        n: r.n,
+        sign: r.rho > 0 ? "pos" : r.rho < 0 ? "neg" : "",
+        dot: r.rho === null ? null : at(r.rho),
+        from: r.lo === null ? null : at(r.lo),
+        width: r.lo === null ? null : `${((r.hi - r.lo) / (2 * span)) * 100}%`,
+        zero: at(0),
+        title:
+          r.rho === null
+            ? `${r.label}: too few sites (${r.n})`
+            : `${r.label}: rank correlation ${signed(r.rho)}` + (r.lo === null ? "" : `, 95% interval ${signed(r.lo)} to ${signed(r.hi)}`) + `, ${plural(r.n, "site")}`,
+      }));
+      this.factorScale = { low: signed(-span), high: signed(span) };
+      const shown = rows.filter((r) => r.rho !== null && r.lo !== null);
+      const top = shown[0];
+      const bottom = shown[shown.length - 1];
+      const withAny = idx.filter((i) => F.factors.some((g) => !missing(X[g.key][i]))).length;
+      const basinText = { all: "", ref: ", reference-quality basins", other: ", other basins" }[this.basins];
+      this.summary =
+        `${this.periodLabel}${this.where}${basinText}: ${count(withAny)} of ${plural(idx.length, "site")} have watershed factors` +
+        (top && top.rho > 0 ? `; ${top.label.toLowerCase()} go${top.label.endsWith("s") ? "" : "es"} with it most (${signed(top.rho)})` : "") +
+        (bottom && bottom.rho < 0 && bottom !== top ? `, ${bottom.label.toLowerCase()} against it most (${signed(bottom.rho)})` : "") +
+        (!shown.length && withAny ? "; ranking them takes at least 10 sites with a value" : "") +
+        ".";
+      this.factorNote = `How consistently each factor rises (right) or falls (left) with ${inSentence(m.label)}, across the sites: Spearman's rank correlation, with its 95% interval. Click a factor to see it site by site.`;
+      this.addFigure(mine, "ranked", "What goes with it", {
+        kind: "ranked",
+        name: slug("watershed", this.period, m.key, this.basins !== "all" && this.basins, this.region),
+        title: `Watershed factors and ${inSentence(m.label)}, ${this.periodLabel}${this.where}${basinText}`,
+        subtitle: this.summary,
+        rows: rows.map((r) => ({ label: r.unit ? `${r.label} (${r.unit})` : r.label, rho: r.rho, lo: r.lo, hi: r.hi, n: r.n, selected: r.key === fx })),
+        xlabel: `Rank correlation (Spearman) with ${inSentence(axisTitle(m, false))}`,
+        gages3: true,
+      });
+      if (!f) return;
+
+      // 2. The chosen factor against the measure, site by site.
+      const XF = X[fx];
+      const order = idx.filter((i) => !missing(XF[i]) && !missing(Y[i]));
+      const xs = order.map((i) => XF[i]);
+      const ys = order.map((i) => Y[i]);
+      const logX = allPositive(xs) && wantsLog(xs);
+      const logY = m.kind === "level" && allPositive(ys) && wantsLog(ys);
+      const refColour = token("--viz-3");
+      const color = T.site_id.map((_, i) => (ref[i] ? refColour : token("--viz-1")));
+      const rankText = (i) => (rank[fx][i] ? ` (${rank[fx][i]} among streams its size in its ecoregion)` : "");
+      const text = new Array(T.site_id.length);
+      for (const i of order) {
+        text[i] = [
+          `<b>${esc(T.name[i])}</b>`,
+          `${esc(f.label)}: <b>${esc(factorText(f, XF[i]))}</b>${esc(rankText(i))}`,
+          `${esc(m.label)}: <b>${esc(withUnit(m, Y[i]))}</b>`,
+          ref[i] ? "Reference-quality basin (GAGES 3)" : "",
+          esc(this.place(i)),
+          "<i>Click for the site's page</i>",
+        ]
+          .filter(Boolean)
+          .join("<br>");
+      }
+      let panels = null;
+      if (this.split && this.canSplit) {
+        panels = this.regionChips
+          .map((r) => {
+            const set = new Set(order.filter((i) => T.huc2[i] === r.code));
+            return { code: r.code, name: r.name, set, idx: order.filter((i) => set.has(i)) };
+          })
+          .filter((p) => p.idx.length);
+      }
+      const nRef = order.filter((i) => ref[i]).length;
+      this.wscatter = {
+        title: `${f.label} against ${inSentence(m.label)}`,
+        note: `Each dot is a site: across, ${inSentence(f.label)} (${f.unit || "as GAGES 3 gives it"}); up, ${inSentence(m.label)}. ${count(order.length)} sites have both${nRef && this.basins === "all" ? `; ${count(nRef)} in green are reference-quality basins` : ""}.`,
+      };
+      const xTitle = `${f.label}${f.unit ? ` (${f.unit})` : ""}${logX ? ", log scale" : ""}`;
+      this.addFigure(mine, "wscatter", `${f.label} against the measure`, {
+        kind: "scatter",
+        name: slug("watershed", fx, m.key, this.period, panels && "regions"),
+        title: `${f.label} against ${inSentence(m.label)}, ${this.periodLabel}${this.where}${basinText}`,
+        subtitle: `${count(order.length)} sites; rank correlation ${f.rho === null ? "–" : signed(f.rho)}${f.lo === null ? "" : ` (95% interval ${signed(f.lo)} to ${signed(f.hi)})`}.`,
+        x: this.nums(idx, XF),
+        y: this.nums(idx, Y),
+        region: this.regionsOf(idx),
+        xlabel: xTitle,
+        ylabel: axisTitle(m, logY),
+        logx: logX,
+        logy: logY,
+        split: Boolean(panels),
+        gages3: true,
+      });
+
+      // 3. The factor on the map, regions shaded (research figure 18).
+      const has = idx.filter((i) => !missing(XF[i]));
+      const none = idx.filter((i) => missing(XF[i]));
+      const sorted = sortedValues(has.map((i) => XF[i]));
+      const sc = colourScale(sorted, { title: xTitle.replace(/, log scale$/, "") });
+      const mapColour = new Array(T.site_id.length).fill(null);
+      for (const i of has) mapColour[i] = sc.at(XF[i]);
+      this.wlegend = sorted.length
+        ? {
+            title: sc.title,
+            gradient: `linear-gradient(90deg, ${sc.stops.join(", ")})`,
+            low: `${sorted[0] < sc.lo ? "≤ " : ""}${value(sc.lo)}`,
+            mid: value(sc.mid),
+            high: `${sorted[sorted.length - 1] > sc.hi ? "≥ " : ""}${value(sc.hi)}`,
+            none: none.length ? count(none.length) : "",
+          }
+        : null;
+      if (sorted.length) {
+        this.addFigure(mine, "wmap", `Map of ${inSentence(f.label)}`, {
+          kind: "map",
+          name: slug("watershed_map", fx, this.region),
+          title: `${f.label}${f.unit ? ` (${f.unit})` : ""} upstream of each site${this.where}${basinText}`,
+          subtitle: `${count(has.length)} of ${plural(idx.length, "site")} have a value. ${f.definition}`,
+          lon: this.nums(idx, T.lon),
+          lat: this.nums(idx, T.lat),
+          value: this.nums(idx, XF),
+          region: this.regionsOf(idx),
+          scale: { lo: sc.lo, hi: sc.hi, log: sc.log, cmap: researchCmap({ factor: fx }), label: sc.title },
+          shade: Object.keys(this.counts).filter(Boolean),
+          focus: this.region || null,
+          gages3: true,
+        });
+      }
+
+      const el = await this.chart("explore-wscatter", mine);
+      if (el) {
+        await drawCompare(el, {
+          x: XF,
+          y: Y,
+          ids: T.site_id,
+          text,
+          color: this.basins === "all" ? color : null,
+          order: [...order.filter((i) => !ref[i]), ...order.filter((i) => ref[i])],
+          xTitle,
+          yTitle: axisTitle(m, logY),
+          logX,
+          logY,
+          one: false,
+          panels,
+          onSite: (id) => this.openSite(id),
+        });
+      }
+      const map = await this.chart("explore-wmap", mine);
+      if (!map) return;
+      const mapText = new Array(T.site_id.length);
+      for (const i of idx) {
+        mapText[i] = [
+          `<b>${esc(factorText(f, XF[i]))}</b> · ${esc(inSentence(f.label))}${esc(rankText(i))}`,
+          esc(T.name[i]),
+          esc(this.place(i)),
+          "<i>Click for the site's page</i>",
+        ].join("<br>");
+      }
+      await drawMetricMap(map, {
+        points: { lon: T.lon, lat: T.lat, ids: T.site_id, text: mapText },
+        groups: [
+          { idx: none, color: token("--viz-none"), empty: true },
+          { idx: [...has].sort((a, b) => XF[a] - XF[b]), color: mapColour },
+        ],
+        outlines: OUT,
+        shaded: Object.keys(this.counts),
+        selected: this.region || null,
+        bounds: this.frameFor(idx).bounds,
+        onSite: (id) => this.openSite(id),
       });
     },
 

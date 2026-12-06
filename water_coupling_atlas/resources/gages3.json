@@ -1,0 +1,27 @@
+{
+  "built_at": "2026-12-06T02:59:21+00:00",
+  "title": "GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States",
+  "authors": "Carlisle, D.M.",
+  "year": 2026,
+  "publisher": "U.S. Geological Survey data release",
+  "doi": "10.5066/P138XCM3",
+  "url": "https://doi.org/10.5066/P138XCM3",
+  "license": "CC0-1.0 (public domain)",
+  "citation": "Carlisle, D.M., 2026, GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States: U.S. Geological Survey data release, https://doi.org/10.5066/P138XCM3.",
+  "file": "Gages3_Data_2026_01.csv",
+  "sha256": "bb0ba9c6908cac76e6088c05087f9c7c50dc6d20a43ab713d6bac8a073d40b81",
+  "gages_in_source": 23649,
+  "gages_kept": 23649,
+  "gages_with_a_value": 21282,
+  "reference_gages": 6620,
+  "with_value": {
+    "pct_ag": 18552,
+    "pct_urban": 17194,
+    "npdes": 10953,
+    "fw_with": 10953,
+    "canals": 10953,
+    "art_path": 10953,
+    "mdam": 10952,
+    "delta_stg": 21277
+  }
+}

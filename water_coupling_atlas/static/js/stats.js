@@ -77,6 +77,20 @@ export function spearman(xs, ys) {
   return pearson(ranks(x), ranks(y));
 }
 
+// Spearman's rho with its number of pairs and a 95% interval: Fisher's z with the variance
+// 1.06 / (n − 3) that suits rank correlations (Fieller, Hartley and Pearson, 1957). The
+// interval is null below 10 pairs, where it would say little.
+export function spearmanInterval(xs, ys) {
+  let n = 0;
+  for (let i = 0; i < xs.length; i++) if (!missing(xs[i]) && !missing(ys[i])) n += 1;
+  const rho = spearman(xs, ys);
+  if (rho === null || n < 10) return { n, rho, lo: null, hi: null };
+  if (Math.abs(rho) >= 1) return { n, rho, lo: rho, hi: rho };
+  const z = Math.atanh(rho);
+  const half = 1.96 * Math.sqrt(1.06 / (n - 3));
+  return { n, rho, lo: Math.tanh(z - half), hi: Math.tanh(z + half) };
+}
+
 // A level (a concentration, a flow) reads better on a log axis when every value is
 // positive and the middle 90% spans more than 20 times (the map uses the same rule).
 export function wantsLog(values) {

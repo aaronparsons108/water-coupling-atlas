@@ -1,0 +1,55 @@
+cff-version: 1.2.0
+message: "If you use Water Coupling Atlas, please cite it as below, along with the USGS data it uses."
+title: "Water Coupling Atlas"
+abstract: >-
+  A web app that finds every USGS monitoring site measuring a set of water variables,
+  downloads their daily data, and measures how strongly the variables are coupled
+  (medians, k-nearest-neighbour mutual information and bias-corrected normalized mutual
+  information) by season, month and HUC-2 region, next to the GAGES 3 watershed factors
+  upstream of each site, with figures in a publication style.
+type: software
+authors:
+  - family-names: Parsons
+    given-names: Aaron
+version: 2.0.0.dev0
+license: MIT
+repository-code: "https://github.com/aaronparsons108/water-coupling-atlas"
+keywords:
+  - hydrology
+  - water quality
+  - nitrate
+  - streamflow
+  - mutual information
+  - USGS
+  - GAGES
+references:
+  - type: data
+    title: "USGS Water Data API"
+    authors:
+      - name: "U.S. Geological Survey"
+    url: "https://api.waterdata.usgs.gov/"
+  - type: data
+    title: "GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States"
+    authors:
+      - family-names: Carlisle
+        given-names: Daren M.
+    year: 2026
+    publisher:
+      name: "U.S. Geological Survey"
+    doi: "10.5066/P138XCM3"
+    license: CC0-1.0
+  - type: article
+    title: "Estimating mutual information"
+    authors:
+      - family-names: Kraskov
+        given-names: Alexander
+      - family-names: Stögbauer
+        given-names: Harald
+      - family-names: Grassberger
+        given-names: Peter
+    journal: "Physical Review E"
+    volume: 69
+    issue: 6
+    start: "066138"
+    year: 2004
+    doi: "10.1103/PhysRevE.69.066138"
