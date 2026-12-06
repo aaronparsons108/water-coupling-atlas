@@ -5,4 +5,4 @@ they are linked at every USGS monitoring site that measures both: by period,
 by region, without writing code.
 """
 
-__version__ = "2.0.0.dev0"
+__version__ = "2.0.0"

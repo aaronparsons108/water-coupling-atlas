@@ -11,7 +11,8 @@ type: software
 authors:
   - family-names: Parsons
     given-names: Aaron
-version: 2.0.0.dev0
+version: 2.0.0
+date-released: 2026-12-05
 license: MIT
 repository-code: "https://github.com/aaronparsons108/water-coupling-atlas"
 keywords:

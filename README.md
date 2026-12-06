@@ -10,7 +10,7 @@ Pick what you want to explain and what might explain it: nitrate and streamflow,
 
 It grew out of research with Dr. Peishi Jiang (University of Alabama, Civil, Construction and Environmental Engineering) on the coupling of streamflow and nitrate across the conterminous US. There, every map and scatter plot took its own Python script. Water Coupling Atlas turns that workflow into a few clicks, and is checked against the study's results (see [How we know the numbers are right](#how-we-know-the-numbers-are-right)).
 
-> **Status:** version 2 (`2.0.0.dev0`) has every feature it was planned with. It replaces the first version, *USGS Water Explorer* (a Django app, kept at the git tag `v1-django`), and runs on the modern USGS Water Data API, because the legacy WaterServices that v1 used shuts down on 22 February 2027.
+> **Status:** version 2.0.0 (December 2026). It replaces the first version, *USGS Water Explorer* (a Django app, kept at the git tag `v1-django`), and runs on the modern USGS Water Data API, because the legacy WaterServices that v1 used shuts down on 22 February 2027.
 
 ## What it does
 - **Any variables.** Search USGS parameter codes by name or number, and group several codes into one variable (for example six nitrate + nitrite codes, with loads converted to mg/L as N).
@@ -91,7 +91,7 @@ The study made two choices the app reproduces only in its template's settings: s
 ## Citing
 If you use Water Coupling Atlas in your work, please cite it (GitHub's "Cite this repository" uses [CITATION.cff](CITATION.cff)) and the data behind it:
 
-- Parsons, A. Water Coupling Atlas (version 2.0.0.dev0). https://github.com/aaronparsons108/water-coupling-atlas
+- Parsons, A., 2026, Water Coupling Atlas (version 2.0.0). https://github.com/aaronparsons108/water-coupling-atlas
 - U.S. Geological Survey. USGS Water Data API. https://api.waterdata.usgs.gov/ (daily values; retrieval dates are written into every export).
 - Carlisle, D.M., 2026, GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States: U.S. Geological Survey data release, https://doi.org/10.5066/P138XCM3.
 - U.S. Geological Survey. Watershed Boundary Dataset (HUC-2 regions). https://www.usgs.gov/national-hydrography/watershed-boundary-dataset
