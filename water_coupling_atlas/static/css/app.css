@@ -302,9 +302,9 @@ code {
   margin-right: var(--sp-3);
 }
 
-.brand svg {
-  width: 28px;
-  height: 28px;
+.brand img {
+  width: 30px;
+  height: 30px;
   flex: none;
 }
 

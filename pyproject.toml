@@ -10,6 +10,19 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 authors = [{ name = "Aaron Parsons" }]
+keywords = ["hydrology", "water quality", "USGS", "mutual information", "nitrate", "streamflow", "GAGES"]
+classifiers = [
+    "Framework :: FastAPI",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Hydrology",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
 # Exact versions live in requirements.txt; these are the compatible ranges.
 dependencies = [
     "fastapi>=0.165,<1",
@@ -26,7 +39,10 @@ dependencies = [
 dev = ["pytest>=9", "ruff>=0.17"]
 
 [project.urls]
+Homepage = "https://github.com/aaronparsons108/water-coupling-atlas"
 Repository = "https://github.com/aaronparsons108/water-coupling-atlas"
+Changelog = "https://github.com/aaronparsons108/water-coupling-atlas/blob/main/CHANGELOG.md"
+Issues = "https://github.com/aaronparsons108/water-coupling-atlas/issues"
 
 [tool.setuptools.packages.find]
 include = ["water_coupling_atlas*"]

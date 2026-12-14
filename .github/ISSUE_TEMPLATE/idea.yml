@@ -1,0 +1,16 @@
+name: Idea or methods question
+description: A view, measure or data source you'd like, or a question about how something is computed.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: What you're trying to find out, and what would make it easier.
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+      description: Papers, figures or methods it relates to, if any.

@@ -1,6 +1,19 @@
-# Water Coupling Atlas
+<p align="center">
+  <img src="docs/brand/logo.svg" width="128" alt="Water Coupling Atlas logo: two water drops that overlap">
+</p>
 
-*How strongly water variables move together, at every USGS site.*
+<h1 align="center">Water Coupling Atlas</h1>
+
+<p align="center"><em>How strongly water variables move together, at every USGS site.</em></p>
+
+<p align="center">
+  <a href="https://github.com/aaronparsons108/water-coupling-atlas/actions/workflows/ci.yml"><img src="https://github.com/aaronparsons108/water-coupling-atlas/actions/workflows/ci.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/aaronparsons108/water-coupling-atlas/releases"><img src="https://img.shields.io/github/v/tag/aaronparsons108/water-coupling-atlas?sort=semver&label=version&color=1673c9" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13-1673c9" alt="Python 3.12 and 3.13">
+  <a href="#how-we-know-the-numbers-are-right"><img src="https://img.shields.io/badge/research%20parity-16%2C091%20%2F%2016%2C091-0a7a8c" alt="Research parity: 16,091 of 16,091 numbers reproduced"></a>
+  <a href="CITATION.cff"><img src="https://img.shields.io/badge/cite-CITATION.cff-0a7a8c" alt="How to cite"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2b7a3d" alt="MIT license"></a>
+</p>
 
 Pick what you want to explain and what might explain it: nitrate and streamflow, water temperature and dissolved oxygen, conductance and turbidity, or any other USGS water variables. Water Coupling Atlas finds every USGS monitoring site that measures them, downloads the daily data, and shows how strongly they are linked, by season and by region, next to the land and water use upstream of each site. No code.
 
@@ -125,5 +138,9 @@ The research it grew out of: Parsons, A., 2026, Investigating the coupled dynami
 
 The browser app is `water_coupling_atlas/static/`: `index.html` (the screens), `css/app.css` (the design system: colour tokens for light and dark, controls, layout) and `js/` (one module per screen, plus helpers). Edit and reload; there is nothing to compile. The server tells the browser to check for changed files on every load, so a reload always shows the latest version. The vendored libraries, their versions and how to update them are listed in `static/vendor/README.md`. Figures are drawn by `water_coupling_atlas/exports/figures.py` from a description the browser sends of what it shows.
 
+Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md), and [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem or suggest an idea.
+
 ## License and data
+The logo is two water drops, one for each variable. Where they overlap is what the two share, which is what mutual information measures.
+
 The code is MIT licensed, see [LICENSE](LICENSE). Data comes from the U.S. Geological Survey's Water Data API (public domain). GAGES 3 is a USGS data release under CC0 1.0. This project is not affiliated with or endorsed by USGS.

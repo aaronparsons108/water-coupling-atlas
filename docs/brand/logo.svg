@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256" role="img" aria-labelledby="t">
+  <title id="t">Water Coupling Atlas</title>
+  <!-- Two water drops (two variables) overlapping like a mutual-information diagram: the
+       bright overlap is what they share, their coupling. The faint grid is the atlas. -->
+  <defs>
+    <path id="d" d="M0 -134C-38 -82 -76 -38 -76 0a76 76 0 0 0 152 0C76 -38 38 -82 0 -134z"/>
+    <linearGradient id="ga" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#4cb3f5"/><stop offset="1" stop-color="#1257a8"/>
+    </linearGradient>
+    <linearGradient id="gb" x1="1" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#3fe0c8"/><stop offset="1" stop-color="#0a7a8c"/>
+    </linearGradient>
+    <linearGradient id="gi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a3f2e8"/>
+    </linearGradient>
+    <clipPath id="ca"><use xlink:href="#d" transform="translate(97 158) rotate(-17) scale(0.8)"/></clipPath>
+    <clipPath id="cb"><use xlink:href="#d" transform="translate(159 158) rotate(17) scale(0.8)"/></clipPath>
+    <clipPath id="both">
+      <use xlink:href="#d" transform="translate(97 158) rotate(-17) scale(0.8)"/>
+      <use xlink:href="#d" transform="translate(159 158) rotate(17) scale(0.8)"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(128 128) scale(1.13) translate(-128 -137.5)">
+    <use xlink:href="#d" transform="translate(97 158) rotate(-17) scale(0.8)" fill="url(#ga)"/>
+    <use xlink:href="#d" transform="translate(159 158) rotate(17) scale(0.8)" fill="url(#gb)"/>
+    <g clip-path="url(#both)" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2.2">
+      <path d="M0 116Q128 132 256 116"/><path d="M0 164Q128 180 256 164"/><path d="M0 210Q128 224 256 210"/>
+      <ellipse cx="128" cy="160" rx="82" ry="98"/>
+    </g>
+    <g clip-path="url(#ca)">
+      <use xlink:href="#d" transform="translate(159 158) rotate(17) scale(0.8)" fill="url(#gi)" stroke="#ffffff" stroke-width="5"/>
+      <g fill="none" stroke="#0a6f8a" stroke-opacity="0.3" stroke-width="2.2">
+        <path d="M0 116Q128 132 256 116"/><path d="M0 164Q128 180 256 164"/><path d="M0 210Q128 224 256 210"/>
+        <ellipse cx="128" cy="160" rx="34" ry="98"/>
+      </g>
+    </g>
+    <g clip-path="url(#cb)">
+      <use xlink:href="#d" transform="translate(97 158) rotate(-17) scale(0.8)" fill="none" stroke="#ffffff" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

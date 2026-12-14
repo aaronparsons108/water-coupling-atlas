@@ -1,0 +1,32 @@
+name: Something isn't right
+description: A wrong number, a broken view, an error, or a figure that looks off.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: study
+    attributes:
+      label: The study
+      description: Its variables, dates and regions, or the address of the view (it holds the settings). Please don't paste your USGS API key.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Written at the bottom of any saved figure.
+      placeholder: "2.1.0"
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [Windows, macOS, Linux]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, error messages from the terminal, or a saved figure.
