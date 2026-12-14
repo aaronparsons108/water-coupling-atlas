@@ -6,12 +6,25 @@ Runs the server on http://127.0.0.1:8765 and opens it in your browser.
 from __future__ import annotations
 
 import argparse
+import socket
+import sys
 import threading
 import webbrowser
 
 import uvicorn
 
 from .settings import settings
+
+
+def port_free(host: str, port: int) -> bool:
+    """Can the server listen there? (Not if the app, or anything else, already is.)"""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((host, port))
+        except OSError:
+            return False
+    return True
 
 
 def main() -> None:
@@ -25,6 +38,13 @@ def main() -> None:
     args = parser.parse_args()
 
     url = f"http://{args.host}:{args.port}/"
+    if not port_free(args.host, args.port):
+        print(
+            f"Port {args.port} is already in use. If the Atlas is already running, open {url}\n"
+            f"To start another copy: python -m water_coupling_atlas --port {args.port + 1}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     print(f"Water Coupling Atlas running at {url}  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(1.2, webbrowser.open, args=(url,)).start()

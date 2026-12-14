@@ -1,13 +1,15 @@
 """Figures for papers and posters: every Explore view, drawn the research's way.
 
-The screens draw with Plotly in the app's own colours. A figure for a paper should look
-like the research's figures, so the page sends what it is showing (the numbers, the
-colour range it chose, the labels) and this draws the same thing with matplotlib, in the
-research's style:
+The screens draw with Plotly. For a paper the page sends what it is showing (the numbers,
+the colour range it chose, the labels, and the colour scale the person picked) and this
+draws the same thing with matplotlib on a white page:
 
+- colour scales: the app's own blues by default (the light theme's, so a figure looks
+  like the screen), or the research's (viridis for mutual information and flow, plasma
+  for concentrations, one per watershed factor), or another named scale;
 - maps in plain longitude and latitude (the research's PlateCarree) over the lower 48:
   states in light grey, HUC-2 outlines, sites with thin black edges, colours from the 5th
-  to the 95th percentile (viridis for mutual information, plasma for concentrations);
+  to the 95th percentile;
 - scatters coloured by HUC-2 region in the research's colour-blind-safe palette, with the
   number of sites in each region in the legend;
 - box plots, the year's profile, every pair in every period, coverage and the watershed
@@ -31,12 +33,14 @@ from typing import Annotated, Literal
 import matplotlib
 import numpy as np
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import ListedColormap, LogNorm, Normalize, to_rgb
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, LogNorm, Normalize, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import FuncFormatter, PercentFormatter
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .. import __version__
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 
@@ -57,11 +61,17 @@ LOW = "#1f77b4"  # at or below
 CONUS = (-130.0, -65.0, 24.0, 50.0)  # the research's map extent
 MARKER = 45  # the research's bubble size (points squared)
 EDGE = 0.35  # marker edge width
-CMAPS = Literal["viridis", "plasma", "cividis", "magma", "YlGn", "OrRd", "Blues", "Purples",
-                "Reds", "YlOrBr", "BuPu"]  # fmt: skip
+CMAPS = Literal["app", "viridis", "plasma", "cividis", "magma", "Greys", "YlGn", "OrRd",
+                "Blues", "Purples", "Reds", "YlOrBr", "BuPu"]  # fmt: skip
+# "app": the screens' blue ramp as the light theme draws it (static/js/map.js RAMP, steps
+# 300 to 900), low values light and high values dark, as on a white page they should be.
+APP_RAMP = [
+    "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be",
+    "#1757ac", "#0f4a96", "#0e3d7e",
+]  # fmt: skip
 # These start at white: begin them a little way in, so the smallest value still reads as a
 # colour and not as the white of "no value".
-LIGHT_START = {"YlGn", "OrRd", "Blues", "Purples", "Reds", "YlOrBr", "BuPu"}
+LIGHT_START = {"YlGn", "OrRd", "Blues", "Purples", "Reds", "YlOrBr", "BuPu", "Greys"}
 STYLE = {
     "font.size": 10,
     "axes.titlesize": 11,
@@ -224,6 +234,7 @@ class CoverageSpec(Spec):
     counts: list[int]
     bands: list[Band] = []
     label: str = Field(max_length=200)
+    cmap: CMAPS = "app"
 
     @model_validator(mode="after")
     def _check(self):
@@ -307,6 +318,8 @@ def _arr(values) -> np.ndarray:
 
 
 def _cmap(name: str):
+    if name == "app":
+        return LinearSegmentedColormap.from_list("app", APP_RAMP).with_extremes(bad="white")
     cmap = matplotlib.colormaps[name]
     if name in LIGHT_START:
         cmap = ListedColormap(cmap(np.linspace(0.18, 1.0, 256)), name=name)
@@ -491,7 +504,10 @@ def draw_map(fig: Figure, s: MapSpec) -> str:
         ax.legend(handles=handles, loc="lower left", framealpha=0.94, fontsize=8)
     ax.set_title(s.title)
     off = int((placed & ~inside).sum())
-    return f"{off} site{'s' if off != 1 else ''} outside this map not shown." if off else ""
+    note = "Longitude-latitude (plate carrée) map, as the research drew them."
+    if off:
+        note += f" {off} site{'s' if off != 1 else ''} outside this map not shown."
+    return note
 
 
 def _scatter_axes(ax, s: ScatterSpec, x, y, both) -> None:
@@ -665,7 +681,10 @@ def draw_box(fig: Figure, s: BoxSpec) -> str:
             _log(ax.yaxis)
     _grid(ax)
     ax.set_title(s.title)
-    return "Boxes: quartiles and median; whiskers to the furthest sites within 1.5 box heights."
+    return (
+        "Boxes: median and quartiles across the sites; whiskers reach the furthest sites within "
+        "1.5 × IQR of the box; dots: one per site."
+    )
 
 
 def draw_profile(fig: Figure, s: ProfileSpec) -> str:
@@ -674,7 +693,7 @@ def draw_profile(fig: Figure, s: ProfileSpec) -> str:
     k = np.arange(len(s.ticks))
     med, lo, hi = _arr(s.median), _arr(s.p25), _arr(s.p75)
     ax.fill_between(
-        k, lo, hi, color="#0072B2", alpha=0.2, linewidth=0, label="Middle half of the sites"
+        k, lo, hi, color="#0072B2", alpha=0.2, linewidth=0, label="Interquartile range across sites"
     )
     ax.plot(
         k,
@@ -742,7 +761,7 @@ def draw_coverage(fig: Figure, s: CoverageSpec) -> str:
     top.set_ylim(0, max([*s.counts, 1]) * 1.1)
     _grid(top)
     z = np.array([_arr(r) for r in s.z]) if rows else np.zeros((0, len(k)))
-    cmap = matplotlib.colormaps["Blues"].with_extremes(bad="white")
+    cmap = _cmap(s.cmap)
     im = ax.imshow(
         np.ma.masked_invalid(z), cmap=cmap, vmin=0, vmax=1, aspect="auto", interpolation="nearest"
     )
@@ -757,25 +776,23 @@ def draw_coverage(fig: Figure, s: CoverageSpec) -> str:
             labels[-1][2].append(b.label)
         else:
             labels.append([b.start, b.stop, [b.label]])
+    ticks, texts = [], []
     for start, stop, codes in labels:
         named = [c for c in codes if c]
         text = ("HUC " + ", ".join(named)) if named else ""
         if len(named) < len(codes):
             text = f"{text}, no region" if text else "No region"
-        ax.text(
-            -0.01,
-            (start + stop) / 2,
-            text,
-            transform=ax.get_yaxis_transform(),
-            ha="right",
-            va="center",
-            fontsize=7.5,
-        )
-    ax.set_yticks([])
+        ticks.append((start + stop) / 2)
+        texts.append(text)
+    # The region labels are the axis's tick labels, so its title sits clear of them.
+    ax.set_yticks(ticks, texts, fontsize=7.5)
+    ax.tick_params(axis="y", length=0)
     years = [i for i, m in enumerate(s.months) if m.endswith("-01")]
     step = max(1, math.ceil(len(years) / 14))
     ax.set_xticks(years[::step], [s.months[i][:4] for i in years[::step]])
-    ax.set_ylabel("" if s.bands else "Sites")
+    ax.set_ylabel(
+        "Sites by HUC-2 region (one row per site)" if s.bands else "Sites (one row per site)"
+    )
     cb = fig.colorbar(im, ax=[top, ax], shrink=0.6, pad=0.01)
     cb.set_label(s.label)
     cb.ax.yaxis.set_major_formatter(PercentFormatter(1.0))
@@ -849,13 +866,19 @@ MEDIA = {"png": "image/png", "svg": "image/svg+xml"}
 
 
 def footer(study: dict, info: dict, *, gages3: bool = False) -> str:
+    """Where the figure came from: the app that drew it, the study and its build (and the
+    app version that computed the numbers, when that was another one), the data sources."""
     built = str(info.get("built_at") or "")[:10]
+    made = info.get("app_version") or ""
     sources = "USGS Water Data API (api.waterdata.usgs.gov)"
     if gages3:
         sources += "; watershed factors: GAGES 3 (Carlisle, 2026, doi:10.5066/P138XCM3)"
+    build = f"build {info.get('build_id', '')}"
+    if made and made != __version__:
+        build += f", computed with {made}"
     return (
-        f"Water Coupling Atlas {info.get('app_version', '')} · {study['name']} · "
-        f"built {built} (build {info.get('build_id', '')}) · data: {sources}"
+        f"Water Coupling Atlas {__version__} · {study['name']} · built {built} ({build}) · "
+        f"data: {sources}"
     )
 
 

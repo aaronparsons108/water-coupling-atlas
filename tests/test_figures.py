@@ -43,3 +43,30 @@ def test_coverage_shares_a_label_between_thin_bands():
     assert "HUC 11, 12" in text  # two rows each: one label
     assert "No region" in text  # far enough below for its own
     assert "100%" in text  # the colour bar reads as a share
+    assert "Sites by HUC-2 region (one row per site)" in text  # the axis says what rows are
+
+
+def test_the_screen_colours_are_the_default_and_run_light_to_dark():
+    # "app" is the light theme's blue ramp: low values light, high values dark, on white.
+    app = figures._cmap("app")
+    lum = [
+        0.299 * r + 0.587 * g + 0.114 * b for r, g, b in (to_rgb(app(t)) for t in (0.0, 0.5, 1.0))
+    ]
+    assert lum[0] > lum[1] > lum[2]
+    assert to_rgb(app(0.0)) == to_rgb(figures.APP_RAMP[0])
+    assert to_rgb(app(1.0)) == to_rgb(figures.APP_RAMP[-1])
+    assert figures.CoverageSpec.model_fields["cmap"].default == "app"
+    m = {"kind": "map", "name": "m", "title": "Map", "lon": [-90.0], "lat": [40.0]}
+    spec = {**m, "value": [1.0], "region": ["07"], "scale": {"lo": 0.0, "hi": 2.0}}
+    for cmap in ("app", "Greys", "cividis"):
+        spec["scale"]["cmap"] = cmap
+        assert "<svg" in svg(spec)
+
+
+def test_the_footer_names_the_app_that_drew_the_figure():
+    study = {"name": "Nitrate and streamflow"}
+    same = figures.footer(study, {"app_version": figures.__version__, "build_id": "b1"})
+    assert f"Water Coupling Atlas {figures.__version__} ·" in same and "computed with" not in same
+    old = figures.footer(study, {"app_version": "2.0.0.dev0", "build_id": "b1"}, gages3=True)
+    assert f"Water Coupling Atlas {figures.__version__} ·" in old
+    assert "(build b1, computed with 2.0.0.dev0)" in old and "GAGES 3" in old

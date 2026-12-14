@@ -10,8 +10,10 @@ segments of the same ecoregion and size, and the release rates the least-disturb
 
 The variables describe the basin in the decade the gage's flow record ends (2001 land
 cover for records that run past 2000); records that ended before 2000 have land cover and
-storage change only. Read them as context, not as causes: they move together (farmland and
-nitrate, cities and wastewater plants).
+storage change only. Read them as context, not as causes: several grow with basin size
+(discharges, dams, storage change), gages on one river share most of their basin, and eight
+are ranked at once. So the screens list drainage area beside them, as a reference: a factor
+that only tracks basin size shows up as such.
 """
 
 from __future__ import annotations
@@ -120,6 +122,16 @@ FACTORS: list[dict] = [
 ]
 KEYS = [f["key"] for f in FACTORS]
 
+# Not a disturbance variable: basin size, listed with the factors for comparison.
+DRAINAGE = {
+    "key": "drainage_km2",
+    "label": "Drainage area",
+    "unit": "km²",
+    "definition": "Area of the basin upstream of the gage. Not land or water use: it's listed "
+    "so you can see whether a factor's link is a big-river effect, since discharges, dams and "
+    "storage change all grow with basin size.",
+}
+
 
 class FactorsMissing(RuntimeError):
     """The bundled table isn't there (a broken install)."""
@@ -143,8 +155,9 @@ def provenance() -> dict:
 
 
 def catalog() -> list[dict]:
-    """The factors, for the screens: key, label, unit and definition."""
-    return [{k: f[k] for k in ("key", "label", "unit", "definition")} for f in FACTORS]
+    """The factors, for the screens: key, label, unit and definition; drainage area last."""
+    keep = ("key", "label", "unit", "definition")
+    return [{k: f[k] for k in keep} for f in FACTORS] + [dict(DRAINAGE)]
 
 
 def for_sites(site_ids: list[str]) -> pd.DataFrame:

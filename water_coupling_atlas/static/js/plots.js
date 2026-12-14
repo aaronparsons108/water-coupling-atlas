@@ -408,12 +408,14 @@ export async function drawCoverage(el, { x, z, hover, counts, groups, onRow }) {
   const rowPx = n <= 60 ? 8 : n <= 200 ? 5 : n <= 600 ? 2 : 1;
   const top = 84;
   const gap = 26; // the count panel's own year labels, so a tall chart reads from the top
-  const M = { l: groups.length ? 40 : 8, r: 8, t: 6, b: 34 };
+  const M = { l: 8, r: 8, t: 6, b: 34 };
   const heat = Math.max(160, n * rowPx);
   const H = top + gap + heat + M.t + M.b;
   el.style.height = `${H}px`;
   const P = H - M.t - M.b;
   const split = 1 - top / P;
+  // Region codes down the side, only where a run of rows is tall enough to hold one.
+  const labelled = groups.filter((g) => (g.to - g.from + 1) * rowPx >= 9);
   const traces = [
     {
       type: "heatmap",
@@ -449,10 +451,15 @@ export async function drawCoverage(el, { x, z, hover, counts, groups, onRow }) {
     yaxis: axis({
       domain: [0, split - gap / P],
       range: [n - 0.5, -0.5],
-      showticklabels: false,
+      tickvals: labelled.map((g) => (g.from + g.to) / 2),
+      ticktext: labelled.map((g) => (g.label ? `HUC ${esc(g.label)}` : "No region")),
+      showticklabels: groups.length > 0,
+      tickfont: { size: 10, color: token("--text-3") },
       showgrid: false,
+      showline: false,
       ticks: "",
       zeroline: false,
+      title: { text: groups.length ? "Sites by HUC-2 region" : "Sites", font: { size: 11, color: token("--text-3") }, standoff: 6 },
     }),
     yaxis2: axis({
       domain: [split, 1],
@@ -463,17 +470,6 @@ export async function drawCoverage(el, { x, z, hover, counts, groups, onRow }) {
     }),
     margin: M,
     hovermode: "closest",
-    annotations: groups.map((g) => ({
-      text: esc(g.label),
-      xref: "paper",
-      yref: "y",
-      x: 0,
-      y: (g.from + g.to) / 2,
-      xanchor: "right",
-      xshift: -6,
-      showarrow: false,
-      font: { size: 10, color: token("--text-3") },
-    })),
     shapes: groups.slice(1).map((g) => ({
       type: "line",
       xref: "paper",
@@ -485,8 +481,6 @@ export async function drawCoverage(el, { x, z, hover, counts, groups, onRow }) {
       line: { color: grid, width: 1 },
     })),
   });
-  // Region labels only where a run of rows is tall enough to hold one.
-  layout.annotations = layout.annotations.filter((a, k) => (groups[k].to - groups[k].from + 1) * rowPx >= 9);
   await Plotly.react(el, traces, layout, CONFIG);
   onClick(el, (p) => {
     if (p.data.type === "heatmap" && Number.isInteger(p.y)) onRow(p.y);

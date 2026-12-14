@@ -8,7 +8,7 @@
 
 import { api } from "./api.js";
 import { drawPeriods, drawScatter, drawSeries, purge, seriesColors, seriesLog } from "./charts.js";
-import { downloadFigure, researchCmap, slug } from "./figure.js";
+import { FIGURE_COLOURS, downloadFigure, gradient, hasColourScale, researchCmap, slug, withColours } from "./figure.js";
 import { count, date, inSentence, plural, value } from "./format.js";
 import {
   drawMetricMap,
@@ -95,6 +95,18 @@ function factorText(f, v) {
   return f.unit ? `${s} ${f.unit}` : s;
 }
 
+// The Figure menu's colour scale, remembered between visits ("screen" until changed).
+const FIGURE_COLOUR_KEY = "wca.figureColour";
+function savedFigureColour() {
+  try {
+    const k = localStorage.getItem(FIGURE_COLOUR_KEY);
+    if (FIGURE_COLOURS.some((c) => c.key === k)) return k;
+  } catch {
+    /* no storage */
+  }
+  return "screen";
+}
+
 // Colours from the 5th to the 95th percentile of `sorted` (log when a level spans more
 // than 20 times), as the map and Compare colour sites; and the legend that goes with it.
 function colourScale(sorted, { level = true, title = "" } = {}) {
@@ -123,15 +135,16 @@ export function catalog(vars, response, columns = null) {
   const r = inSentence(R.label);
   const drivers = vars.filter((v) => v.key !== R.key);
   const out = [];
-  const pair = (d, metric, kind, label, name, formal, unit = "", main = false) =>
-    out.push({ key: `${metric}_${d.key}`, metric, kind, driver: d.key, label, name, formal, unit, main });
+  const pair = (d, metric, kind, label, name, formal, unit = "", main = false, sym = "") =>
+    out.push({ key: `${metric}_${d.key}`, metric, kind, driver: d.key, label, name, formal, unit, main, sym });
   const single = (v, metric, kind, label, name, formal, unit, main = false) =>
     out.push({ key: `${metric}_${v.key}`, metric, kind, variable: v.key, label, name, formal, unit, main });
 
   for (const d of drivers) {
     const dl = inSentence(d.label);
     pair(d, "nmi", "nmi", `How much ${dl} explains ${r}`, `of ${r} explained by ${dl}`,
-      `Normalized mutual information U(${R.label} | ${d.label}), bias-corrected: 0 means unrelated, 1 means ${dl} fully determines ${r}.`, "", true);
+      `Normalized mutual information U(${R.label} | ${d.label}), bias-corrected: 0 means no more shared information than ${dl} shuffled across the days; 1 means ${dl} fully determines ${r} (at 16-bin resolution). U still rises with the number of paired days, so compare sites and periods with similar records.`,
+      "", true, `Normalized MI, U(${R.label} | ${d.label})`);
   }
   for (const v of vars) {
     single(v, "median", "level", `Median ${inSentence(v.label)}`, `median ${inSentence(v.label)}`,
@@ -140,11 +153,14 @@ export function catalog(vars, response, columns = null) {
   for (const d of drivers) {
     const dl = inSentence(d.label);
     pair(d, "mi", "nmi", `Mutual information, ${dl} and ${r}`, "mutual information (nats)",
-      "k-nearest-neighbour estimate of the mutual information, in nats: the research's I(Q;C).", "nats");
+      `Kraskov k-nearest-neighbour (k = 3) estimate of the mutual information I(${d.label}; ${R.label}), in nats; with streamflow and nitrate, the research's I(Q;C).`,
+      "nats", false, `Mutual information, I(${d.label}; ${R.label})`);
     pair(d, "nmi_fd", "nmi", `How much ${dl} explains ${r}, uncorrected`, "uncorrected normalized MI",
-      "Freedman-Diaconis binned U(R|D) without the bias correction, for comparison.");
-    pair(d, "nmi_p", "p", `Chance the ${dl} link is random`, "p-value",
-      "Share of 100 shuffles of the days that explained as much: a permutation p-value.");
+      `U(${R.label} | ${d.label}) from Freedman-Diaconis histograms, without the bias correction: for comparison only, as its bins narrow with record length.`,
+      "", false, `Normalized MI, U(${R.label} | ${d.label}), uncorrected`);
+    pair(d, "nmi_p", "p", `Permutation p-value, ${dl} and ${r}`, "permutation p-value",
+      `The share of 100 shuffles of ${dl} across the days (plus the days as observed) that share at least as much information with ${r}. Shuffling ignores that each day is like the one before, so it overstates significance; it cannot go below 0.0099, and it isn't adjusted for testing many sites and periods.`,
+      "", false, `Permutation p-value, U(${R.label} | ${d.label})`);
     pair(d, "paired_days", "days", `Days with both ${r} and ${dl}`, "days with both",
       "Days in the period on which both have a value.", "days");
   }
@@ -184,7 +200,14 @@ export function swapPairKey(key, now, was) {
 }
 
 function axisTitle(m, log) {
-  return `${m.label}${m.kind === "level" && m.unit ? ` (${m.unit})` : ""}${log ? ", log scale" : ""}`;
+  const unit = m.unit && (m.kind === "level" || m.unit === "nats") ? ` (${m.unit})` : "";
+  return `${m.label}${unit}${log ? ", log scale" : ""}`;
+}
+
+// The same for a figure in a paper: the measure's formal name where it has one,
+// "Normalized MI, U(Nitrate + nitrite | Streamflow)" rather than "How much streamflow...".
+function figAxis(m, log) {
+  return m.sym ? axisTitle({ ...m, label: m.sym }, log) : axisTitle(m, log);
 }
 
 // "2015-03" -> "Mar 2015"
@@ -267,6 +290,8 @@ export function explore(getStudy) {
     wlegend: null,
     figureList: [],
     figureBusy: "",
+    figureColours: FIGURE_COLOURS.map((c) => ({ ...c, gradient: gradient(c.stops) })),
+    figureColour: savedFigureColour(),
 
     periods: [],
     regionNames: {},
@@ -415,6 +440,17 @@ export function explore(getStudy) {
     periodInSentence(k) {
       const p = this.periods.find((x) => x.key === k);
       return p && p.kind === "month" ? p.label : inSentence(this.periodName(k));
+    },
+    // ", streamflow 3 days earlier" when a pair measure is on show at a lag (the response's
+    // day paired with the driver's day that many days before); for figure titles and names.
+    lagText(...ms) {
+      const m = ms.find((x) => x?.driver);
+      if (!this.lag || !m) return "";
+      const d = this.variables.find((v) => v.key === m.driver);
+      return `, ${inSentence(d?.label || "driver")} ${plural(this.lag, "day")} earlier`;
+    },
+    lagSlug(...ms) {
+      return this.lag && ms.some((x) => x?.driver) ? `lag${this.lag}` : "";
     },
     get where() {
       return this.region ? ` in region ${this.region} ${this.regionNames[this.region] || ""}`.trimEnd() : "";
@@ -776,14 +812,26 @@ export function explore(getStudy) {
     addFigure(mine, key, label, spec) {
       if (mine !== drawSeq) return;
       FIGS[key] = { region_names: this.regionNames, ...spec };
-      this.figureList = [...this.figureList.filter((f) => f.key !== key), { key, label }];
+      const scaled = hasColourScale(spec);
+      this.figureList = [...this.figureList.filter((f) => f.key !== key), { key, label, scaled }];
+    },
+    get figureScaled() {
+      return this.figureList.some((f) => f.scaled);
+    },
+    setFigureColour(key) {
+      this.figureColour = key;
+      try {
+        localStorage.setItem(FIGURE_COLOUR_KEY, key);
+      } catch {
+        /* private browsing: keep it for this visit */
+      }
     },
     async saveFigure(key, format, dpi) {
       const spec = FIGS[key];
       if (!spec || this.figureBusy) return;
       this.figureBusy = `${key}|${format}|${dpi}`;
       try {
-        const name = await downloadFigure(this.study.id, spec, { format, dpi });
+        const name = await downloadFigure(this.study.id, withColours(spec, this.figureColour), { format, dpi });
         toast(`Saved ${name}`);
       } catch (e) {
         toast(e.message, "danger");
@@ -841,8 +889,8 @@ export function explore(getStudy) {
       this.autoThreshold = niceRound(med);
       const fig = {
         kind: "map",
-        name: slug("map", this.period, m.key, this.region),
-        title: `${m.label}, ${this.periodLabel}${this.where}`,
+        name: slug("map", this.period, m.key, this.lagSlug(m), this.region),
+        title: `${m.label}${this.lagText(m)}, ${this.periodLabel}${this.where}`,
         lon: this.nums(idx, T.lon),
         lat: this.nums(idx, T.lat),
         value: this.nums(idx, vals),
@@ -910,7 +958,7 @@ export function explore(getStudy) {
           none: none.length ? count(none.length) : "",
           locked: this.lock,
         };
-        if (lo !== null) fig.scale = { lo, hi, log, cmap: researchCmap(m), label: this.legend.title };
+        if (lo !== null) fig.scale = { lo, hi, log, cmap: researchCmap(m), label: figAxis(m, log) };
       }
 
       if (sorted.length) this.addFigure(mine, "map", "Map", { ...fig, subtitle: this.summary });
@@ -1019,7 +1067,7 @@ export function explore(getStudy) {
           none: order.length > has.length ? count(order.length - has.length) : "",
           noneLabel: "No colour value",
         };
-        if (lo !== null) figScale = { lo, hi, log, cmap: researchCmap(mc), label: axisTitle(mc, log) };
+        if (lo !== null) figScale = { lo, hi, log, cmap: researchCmap(mc), label: figAxis(mc, log) };
       }
 
       let panels = null;
@@ -1056,16 +1104,16 @@ export function explore(getStudy) {
       const split = Boolean(panels);
       this.addFigure(mine, "compare", split ? "Compare, one chart per region" : "Compare", {
         kind: "scatter",
-        name: slug("compare", this.period, mx.key, my.key, split && "regions"),
-        title: `${my.label} against ${inSentence(mx.label)}, ${this.periodLabel}${this.where}`,
+        name: slug("compare", this.period, mx.key, my.key, this.lagSlug(mx, my, mc), split && "regions"),
+        title: `${my.label} against ${inSentence(mx.label)}${this.lagText(mx, my, mc)}, ${this.periodLabel}${this.where}`,
         subtitle: this.summary,
         x: this.nums(idx, X),
         y: this.nums(idx, Y),
         region: this.regionsOf(idx),
         colour: figScale ? this.nums(idx, T[mc.key]) : null,
         scale: figScale,
-        xlabel: axisTitle(mx, logX),
-        ylabel: axisTitle(my, logY),
+        xlabel: figAxis(mx, logX),
+        ylabel: figAxis(my, logY),
         logx: logX,
         logy: logY,
         one,
@@ -1132,11 +1180,11 @@ export function explore(getStudy) {
         (top ? `; the highest median (3 or more sites) is ${top.key}${top.name ? ` ${top.name}` : ""}, ${withUnit(m, top.stats.median)}.` : ".");
       this.addFigure(mine, "spread", "Spread", {
         kind: "box",
-        name: slug("spread", this.period, m.key, this.group, this.region),
-        title: `${m.label} by ${one}, ${this.periodLabel}${this.where}`,
+        name: slug("spread", this.period, m.key, this.lagSlug(m), this.group, this.region),
+        title: `${m.label}${this.lagText(m)} by ${one}, ${this.periodLabel}${this.where}`,
         subtitle: this.summary,
         groups: groups.map((g) => ({ key: g.key, label: g.name, values: g.idx.map((i) => V[i]) })),
-        ylabel: axisTitle(m, log),
+        ylabel: figAxis(m, log),
         log,
         by_region: this.group === "region",
       });
@@ -1208,14 +1256,14 @@ export function explore(getStudy) {
       }
       this.addFigure(mine, "seasons", `${lb} against ${la}`, {
         kind: "scatter",
-        name: slug("seasons", this.pb, "vs", this.pa, m.key, panels && "regions"),
-        title: `${m.label}${this.where}: ${lb} against ${la}`,
+        name: slug("seasons", this.pb, "vs", this.pa, m.key, this.lagSlug(m), panels && "regions"),
+        title: `${m.label}${this.lagText(m)}${this.where}: ${lb} against ${la}`,
         subtitle: this.summary,
         x: this.nums(idx, X),
         y: this.nums(idx, Y),
         region: this.regionsOf(idx),
-        xlabel: `${la}: ${axisTitle(m, log)}`,
-        ylabel: `${lb}: ${axisTitle(m, log)}`,
+        xlabel: `${la}: ${figAxis(m, log)}`,
+        ylabel: `${lb}: ${figAxis(m, log)}`,
         logx: log,
         logy: log,
         one: true,
@@ -1257,14 +1305,15 @@ export function explore(getStudy) {
       const levels = rows.flatMap((r) => (r ? [r.median, r.p25, r.p75] : []));
       const logP = m.kind === "level" && allPositive(levels) && wantsLog(levels);
       this.profileNote =
-        `${m.label}${this.where}: the line is the sites' median in each month, the band the middle half ` +
-        `of the sites${full ? `, the dashed line the full record (${withUnit(m, full.median)})` : ""}` +
-        `${ctx ? "; dotted, every site in the study" : ""}.`;
+        `${m.label}${this.where}: the line is the sites' median in each month, the band their 25th to 75th percentiles` +
+        `${full ? `, the dashed line the full record (${withUnit(m, full.median)})` : ""}` +
+        `${ctx ? "; dotted, every site in the study" : ""}.` +
+        (m.metric === "nmi" && full ? " A month has far fewer paired days than the full record, and U rises with paired days, so part of the gap to the dashed line is record length." : "");
       if (rows.some(Boolean)) {
         this.addFigure(mine, "profile", "Through the year", {
           kind: "profile",
-          name: slug("year", m.key, this.region),
-          title: `${m.label}${this.where}, through the year`,
+          name: slug("year", m.key, this.lagSlug(m), this.region),
+          title: `${m.label}${this.lagText(m)}${this.where}, through the year`,
           subtitle: this.profileNote,
           ticks: months.map((p) => TICKS[p.key]),
           median: rows.map((r) => r?.median ?? null),
@@ -1272,7 +1321,7 @@ export function explore(getStudy) {
           p75: rows.map((r) => r?.p75 ?? null),
           context: ctxRows ? ctxRows.map((r) => r?.median ?? null) : null,
           full: full?.median ?? null,
-          ylabel: axisTitle(m, logP),
+          ylabel: figAxis(m, logP),
           log: logP,
         });
       }
@@ -1348,8 +1397,8 @@ export function explore(getStudy) {
         const plain = (p) => `${this.variables.find((v) => v.key === p.driver)?.label || p.driver} explains ${inSentence(varOf(p.response)?.label || p.response)}`;
         this.addFigure(mine, "pairs", "Every pair, every period", {
           kind: "pairs",
-          name: slug("pairs", metric, this.region),
-          title: `Every pair, every period${this.where}`,
+          name: slug("pairs", metric, this.lag && `lag${this.lag}`, this.region),
+          title: `Every pair, every period${this.lag ? `, drivers ${plural(this.lag, "day")} earlier` : ""}${this.where}`,
           subtitle: this.pairsNote.replace(" Click a cell to show that pair.", ""),
           rows: pairs.map(plain),
           cols: keys.map((k) => TICKS[k] || k),
@@ -1453,6 +1502,7 @@ export function explore(getStudy) {
           counts,
           bands: groups.map((g) => ({ label: g.label, start: g.from, stop: g.to })),
           label: this.legend.title,
+          cmap: "Blues",
         });
       }
       const el = await this.chart("explore-coverage", mine);
@@ -1539,7 +1589,8 @@ export function explore(getStudy) {
       const shown = rows.filter((r) => r.rho !== null && r.lo !== null);
       const top = shown[0];
       const bottom = shown[shown.length - 1];
-      const withAny = idx.filter((i) => F.factors.some((g) => !missing(X[g.key][i]))).length;
+      // Land and water use only: drainage area (listed for reference) nearly every gage has.
+      const withAny = idx.filter((i) => F.factors.some((g) => g.key !== "drainage_km2" && !missing(X[g.key][i]))).length;
       const basinText = { all: "", ref: ", reference-quality basins", other: ", other basins" }[this.basins];
       this.summary =
         `${this.periodLabel}${this.where}${basinText}: ${count(withAny)} of ${plural(idx.length, "site")} have watershed factors` +
@@ -1550,11 +1601,11 @@ export function explore(getStudy) {
       this.factorNote = `How consistently each factor rises (right) or falls (left) with ${inSentence(m.label)}, across the sites: Spearman's rank correlation, with its 95% interval. Click a factor to see it site by site.`;
       this.addFigure(mine, "ranked", "What goes with it", {
         kind: "ranked",
-        name: slug("watershed", this.period, m.key, this.basins !== "all" && this.basins, this.region),
-        title: `Watershed factors and ${inSentence(m.label)}, ${this.periodLabel}${this.where}${basinText}`,
+        name: slug("watershed", this.period, m.key, this.lagSlug(m), this.basins !== "all" && this.basins, this.region),
+        title: `Watershed factors and ${inSentence(m.label)}${this.lagText(m)}, ${this.periodLabel}${this.where}${basinText}`,
         subtitle: this.summary,
         rows: rows.map((r) => ({ label: r.unit ? `${r.label} (${r.unit})` : r.label, rho: r.rho, lo: r.lo, hi: r.hi, n: r.n, selected: r.key === fx })),
-        xlabel: `Rank correlation (Spearman) with ${inSentence(axisTitle(m, false))}`,
+        xlabel: `Spearman's rank correlation with ${m.sym ? figAxis(m, false) : inSentence(axisTitle(m, false))}`,
         gages3: true,
       });
       if (!f) return;
@@ -1599,14 +1650,14 @@ export function explore(getStudy) {
       const xTitle = `${f.label}${f.unit ? ` (${f.unit})` : ""}${logX ? ", log scale" : ""}`;
       this.addFigure(mine, "wscatter", `${f.label} against the measure`, {
         kind: "scatter",
-        name: slug("watershed", fx, m.key, this.period, panels && "regions"),
-        title: `${f.label} against ${inSentence(m.label)}, ${this.periodLabel}${this.where}${basinText}`,
+        name: slug("watershed", fx, m.key, this.period, this.lagSlug(m), panels && "regions"),
+        title: `${f.label} against ${inSentence(m.label)}${this.lagText(m)}, ${this.periodLabel}${this.where}${basinText}`,
         subtitle: `${count(order.length)} sites; rank correlation ${f.rho === null ? "–" : signed(f.rho)}${f.lo === null ? "" : ` (95% interval ${signed(f.lo)} to ${signed(f.hi)})`}.`,
         x: this.nums(idx, XF),
         y: this.nums(idx, Y),
         region: this.regionsOf(idx),
         xlabel: xTitle,
-        ylabel: axisTitle(m, logY),
+        ylabel: figAxis(m, logY),
         logx: logX,
         logy: logY,
         split: Boolean(panels),

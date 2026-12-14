@@ -1739,7 +1739,7 @@ details.more .body {
   right: 0;
   top: calc(100% + 6px);
   z-index: 30;
-  width: min(380px, calc(100vw - 32px));
+  width: min(420px, calc(100vw - 32px));
   display: grid;
   gap: var(--sp-2);
   padding: var(--sp-3);
@@ -1751,6 +1751,56 @@ details.more .body {
 
 .figure-menu .menu p {
   margin: 0;
+}
+
+/* The figure's colour scale: a swatch of each, the chosen one outlined. */
+.figure-colours {
+  display: grid;
+  gap: 6px;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+}
+
+.swatch {
+  display: grid;
+  gap: 4px;
+  padding: 5px 6px 4px;
+  text-align: left;
+  color: var(--text-2);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.swatch:hover {
+  border-color: var(--text-3);
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.swatch[aria-checked="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.swatch > span:last-child {
+  white-space: nowrap;
+}
+
+.swatch-bar {
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
 }
 
 .menu-row {

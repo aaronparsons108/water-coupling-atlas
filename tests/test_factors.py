@@ -41,7 +41,8 @@ def test_sites_keep_their_order_and_unknown_sites_have_no_values():
 
 def test_the_catalog_says_what_each_factor_is():
     cat = factors.catalog()
-    assert [c["key"] for c in cat] == factors.KEYS and len(cat) == 8
+    assert [c["key"] for c in cat] == [*factors.KEYS, "drainage_km2"] and len(cat) == 9
     assert all(c["label"] and c["definition"] for c in cat)
     assert next(c for c in cat if c["key"] == "pct_ag")["unit"] == "% of basin"
     assert "Carlisle" in factors.provenance()["citation"]
+    assert factors.table()["drainage_km2"].dtype == "float64"  # the reference row's values

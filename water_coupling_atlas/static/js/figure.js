@@ -1,6 +1,6 @@
 // Figures for papers and posters. Each Explore view keeps a description of what it is
-// showing (the numbers, the colour range, the labels); the server draws that in the
-// research's matplotlib style (exports/figures.py) and the browser saves the file.
+// showing (the numbers, the colour range, the labels); the server draws that with
+// matplotlib on a white page (exports/figures.py) and the browser saves the file.
 
 import { ApiError } from "./api.js";
 
@@ -23,6 +23,74 @@ export function researchCmap(m) {
   if (m.kind === "level") return /flow|discharge/i.test(`${m.variable} ${m.label}`) ? "viridis" : "plasma";
   if (m.kind === "days" || m.kind === "coverage") return "Blues";
   return "viridis";
+}
+
+// The colour scales a figure can be drawn in. "screen" is the app's own blues as the light
+// theme draws them (low light, high dark: on a white page that is the way round they read);
+// "research" is the research's choice for each measure (researchCmap). The stops are only
+// for the swatches in the Figure menu; the server has the scales themselves.
+export const FIGURE_COLOURS = [
+  {
+    key: "screen",
+    label: "As on screen",
+    title: "The app's blues, light for low values and dark for high, as the light theme shows them",
+    stops: ["#9dc8f7", "#519ced", "#257de0", "#1b64be", "#0e3d7e"],
+  },
+  {
+    key: "research",
+    label: "Research's",
+    title: "The research's figures' colours: viridis for mutual information and flow, plasma for concentrations, one per watershed factor",
+    stops: ["#440154", "#2a788e", "#7ad151", "#fde725"],
+  },
+  {
+    key: "viridis",
+    label: "Viridis",
+    title: "Viridis: even steps, reads in colour-blind vision and in greyscale",
+    stops: ["#440154", "#414487", "#2a788e", "#22a884", "#7ad151", "#fde725"],
+  },
+  {
+    key: "cividis",
+    label: "Cividis",
+    title: "Cividis: made for colour-blind readers",
+    stops: ["#00224e", "#35456c", "#666970", "#948e77", "#c8b866", "#fee838"],
+  },
+  {
+    key: "plasma",
+    label: "Plasma",
+    title: "Plasma: even steps, purple to yellow",
+    stops: ["#0d0887", "#6a00a8", "#b12a90", "#e16462", "#fca636", "#f0f921"],
+  },
+  {
+    key: "magma",
+    label: "Magma",
+    title: "Magma: even steps, black to pale yellow",
+    stops: ["#000004", "#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"],
+  },
+  {
+    key: "Greys",
+    label: "Greys",
+    title: "Greys: for printing in black and white",
+    stops: ["#e6e6e6", "#c4c4c4", "#939393", "#666666", "#323232", "#000000"],
+  },
+];
+
+// The spec with its colour scale swapped for the chosen one. Views store the research's
+// scale in the spec (`scale.cmap`, or `cmap` for Coverage), so "research" keeps it.
+export function withColours(spec, choice) {
+  const pick = (research) => (choice === "screen" ? "app" : choice === "research" ? research : choice);
+  const out = { ...spec };
+  if (out.scale) out.scale = { ...out.scale, cmap: pick(out.scale.cmap) };
+  if (out.kind === "coverage") out.cmap = pick(out.cmap || "Blues");
+  return out;
+}
+
+// Does the figure have a colour scale the choice changes?
+export function hasColourScale(spec) {
+  return !!spec.scale || spec.kind === "coverage";
+}
+
+export function gradient(stops) {
+  return `linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
 // A file name piece: "full", "nmi_streamflow".

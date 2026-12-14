@@ -10,7 +10,7 @@ Pick what you want to explain and what might explain it: nitrate and streamflow,
 
 It grew out of research with Dr. Peishi Jiang (University of Alabama, Civil, Construction and Environmental Engineering) on the coupling of streamflow and nitrate across the conterminous US. There, every map and scatter plot took its own Python script. Water Coupling Atlas turns that workflow into a few clicks, and is checked against the study's results (see [How we know the numbers are right](#how-we-know-the-numbers-are-right)).
 
-> **Status:** version 2.0.0 (December 2026). It replaces the first version, *USGS Water Explorer* (a Django app, kept at the git tag `v1-django`), and runs on the modern USGS Water Data API, because the legacy WaterServices that v1 used shuts down on 22 February 2027.
+> **Status:** version 2.1.0 (December 2026). It replaces the first version, *USGS Water Explorer* (a Django app, kept at the git tag `v1-django`), and runs on the modern USGS Water Data API, because the legacy WaterServices that v1 used shuts down on 22 February 2027.
 
 ## What it does
 - **Any variables.** Search USGS parameter codes by name or number, and group several codes into one variable (for example six nitrate + nitrite codes, with loads converted to mg/L as N).
@@ -61,11 +61,11 @@ USGS_API_KEY=your-key
 If USGS does say "slow down", the app stops asking until USGS allows it again and tells you when that will be. Asking again early would only extend the wait.
 
 ## Watershed factors and figures
-The **Watershed** view sets each study's sites beside eight measures of the land and water use upstream of them, from the USGS [GAGES 3](https://doi.org/10.5066/P138XCM3) data release (bundled with the app): row crops, urban land, major permitted discharges, freshwater withdrawals, canals, artificial flow paths, major dams and the change in reservoir storage. It ranks them by how consistently each goes with the measure you are looking at, shows any one site by site and on a map, and can keep to reference-quality basins.
+The **Watershed** view sets each study's sites beside eight measures of the land and water use upstream of them, from the USGS [GAGES 3](https://doi.org/10.5066/P138XCM3) data release (bundled with the app): row crops, urban land, major permitted discharges, freshwater withdrawals, canals, artificial flow paths, major dams and the change in reservoir storage, with drainage area listed beside them so a big-river effect shows up as one. It ranks them by how consistently each goes with the measure you are looking at, shows any one site by site and on a map, and can keep to reference-quality basins.
 
 ![Watershed: what goes with how much streamflow explains nitrate](docs/img/watershed.png)
 
-The **Figure** button on every view saves what is on screen as a figure in the research's style:
+The **Figure** button on every view saves what is on screen as a figure for a paper or poster (PNG, 300 dpi PNG or SVG with editable text), drawn with matplotlib on a white page with the study and its data sources written underneath. Colour scales are the app's own blues by default, so the figure looks like the screen; the research's (viridis, plasma), cividis for colour-blind readers, and greys for black-and-white printing are one click away:
 
 ![A saved figure: row crops upstream of each site, research style](docs/img/figure-row-crops.png)
 
@@ -73,10 +73,16 @@ The **Figure** button on every view saves what is on screen as a figure in the r
 - **Data.** Daily means (statistic `00003`) from the USGS Water Data API. Several codes for one variable are converted to one unit and averaged per day; loads become concentrations with that day's streamflow. Provisional, estimated and censored (below reporting limit) values are kept or dropped by the study's rules; every value left out is counted per site and rule.
 - **Periods.** The full record, the four meteorological seasons (spring March to May, summer June to August, fall September to November, winter December to February), the twelve months, or a custom range. A season means every day of those months across the study window.
 - **Medians, means and coverage** per variable, and the days on which each pair of variables both have a value.
+- **Lags.** A study can pair the response on day t with the driver on day t − L (the driver leads by L days). Periods pick days by the response's date. Figures name the lag in their title.
 - **Mutual information** I(D; R) between a driver D and the response R, in nats, by the k-nearest-neighbour estimator of Kraskov et al. (2004) as implemented in scikit-learn's `mutual_info_regression` (k = 3, fixed random state). It needs 30 paired days by default (the research's study used 15 for seasons and months; its template does too).
-- **Normalized mutual information** U(R | D) = I(R; D) / H(R), the share of the response's uncertainty the driver explains, from 0 (unrelated) to 1. Each variable is cut into 16 equal-count bins, so H(R) does not grow with record length, and the information left when the driver is shuffled 100 times (seeded by site, so results repeat) is subtracted to remove the estimator's bias; the shuffles also give a p-value. An uncorrected version with Freedman–Diaconis bins is available for comparison, but it partly measures how long a site has been monitored.
+- **Normalized mutual information** U(R | D) = I(R; D) / H(R), Theil's uncertainty coefficient (1970): the share of the response's uncertainty the driver explains. It is computed from its own histogram, not from the k-nearest-neighbour value above. Each variable is cut into 16 equal-count bins (tied values can merge bins), and I is the plug-in MI of the 16 × 16 table. The driver is shuffled across the days 100 times (seeded by site number, so results repeat); the mean MI of the shuffles is subtracted, I<sub>c</sub> = max(I − mean null, 0), and U = I<sub>c</sub> / H(R), kept within 0 to 1. So 0 means no more shared information than shuffled days, and 1 means the driver fully determines the response at 16-bin resolution. The shuffles also give a permutation p-value, (b + 1) / 101, where b is the number of shuffles with at least the observed MI. An uncorrected version with Freedman–Diaconis bins is available for comparison, but it partly measures how long a site has been monitored.
 - **Regions** are HUC-2 regions from each site's USGS hydrologic unit code; the outlines are drawn from the USGS Watershed Boundary Dataset.
-- **Watershed factors.** Spearman's rank correlation across sites between each GAGES 3 factor and the measure shown, with a 95% interval from Fisher's z and variance 1.06 / (n − 3) (Fieller, Hartley and Pearson, 1957), shown for 10 or more sites. GAGES 3 describes each basin in the decade its flow record ends (2001 land cover for records running past 2000); its ranks compare a basin with streams of the same size in the same ecoregion, not nationally. Reference quality is GAGES 3's own status. The factors move together (row crops and nitrate, cities and wastewater), so a correlation is a lead, not a cause.
+- **Watershed factors.** Spearman's rank correlation across sites between each GAGES 3 factor and the measure shown, with a 95% interval from Fisher's z and variance 1.06 / (n − 3) (Fieller, Hartley and Pearson, 1957), shown for 10 or more sites. GAGES 3 describes each basin in the decade its flow record ends (2001 land cover for records running past 2000); its ranks compare a basin with streams of the same size in the same ecoregion, not nationally. Reference quality is GAGES 3's own status. Several factors grow with basin size (discharges, dams, reservoir storage), so drainage area is ranked beside them; gages on the same river share most of their basin and are not independent; and the intervals are not adjusted for ranking nine variables at once. Read a correlation as a lead, not a cause.
+
+### Limits to keep in mind
+- **U still rises with the number of paired days.** Subtracting the shuffle null removes most of the bias but not all. At 12 long-record sites in the nitrate study, U from 30 random days averaged 0.007, from 250 days 0.075, and from the full record (about 4,800 days) 0.104. Compare U between sites and periods with similar numbers of paired days; a month has roughly a twelfth of a full record's days.
+- **The p-value overstates significance.** Shuffling single days ignores that each day is like the one before (autocorrelation), and nothing is adjusted for testing many sites and periods. With 100 shuffles it cannot go below 0.0099, and 166 of the nitrate study's 171 sites sit there for the full record.
+- **Estimated and below-reporting-limit values are kept by default** (below-limit values at the limit; "half the limit" and "leave out" are options). In the nitrate study, estimated values are about 6% of the nitrate values kept (29,767 of 516,626). Gap-filled estimates can smooth a series, so it is worth rebuilding a copy with "leave out" to check a result.
 
 ## How we know the numbers are right
 Water Coupling Atlas is checked against the study it grew out of. Given that study's own April 2026 downloads, it reproduces **all 16,091 of the study's numbers** to within floating-point rounding: median streamflow, median nitrate, day counts, paired days and mutual information for 169 sites in the full record, every season and every month; dissolved oxygen; and normalized mutual information, both bias-corrected and uncorrected.
@@ -91,7 +97,7 @@ The study made two choices the app reproduces only in its template's settings: s
 ## Citing
 If you use Water Coupling Atlas in your work, please cite it (GitHub's "Cite this repository" uses [CITATION.cff](CITATION.cff)) and the data behind it:
 
-- Parsons, A., 2026, Water Coupling Atlas (version 2.0.0). https://github.com/aaronparsons108/water-coupling-atlas
+- Parsons, A., 2026, Water Coupling Atlas (version 2.1.0). https://github.com/aaronparsons108/water-coupling-atlas
 - U.S. Geological Survey. USGS Water Data API. https://api.waterdata.usgs.gov/ (daily values; retrieval dates are written into every export).
 - Carlisle, D.M., 2026, GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States: U.S. Geological Survey data release, https://doi.org/10.5066/P138XCM3.
 - U.S. Geological Survey. Watershed Boundary Dataset (HUC-2 regions). https://www.usgs.gov/national-hydrography/watershed-boundary-dataset
@@ -100,7 +106,9 @@ Methods:
 
 - Kraskov, A., Stögbauer, H., and Grassberger, P., 2004, Estimating mutual information: Physical Review E, v. 69, 066138, https://doi.org/10.1103/PhysRevE.69.066138.
 - Pedregosa, F., and others, 2011, Scikit-learn: Machine learning in Python: Journal of Machine Learning Research, v. 12, p. 2825–2830.
+- Theil, H., 1970, On the estimation of relationships involving qualitative variables: American Journal of Sociology, v. 76, no. 1, p. 103–154, https://doi.org/10.1086/224909.
 - Fieller, E.C., Hartley, H.O., and Pearson, E.S., 1957, Tests for rank correlation coefficients. I: Biometrika, v. 44, p. 470–481, https://doi.org/10.1093/biomet/44.3-4.470.
+- Ruddell, B.L., and Kumar, P., 2009, Ecohydrologic process networks: 1. Identification: Water Resources Research, v. 45 (information-theoretic measures with shuffled surrogates, in ecohydrology).
 
 The research it grew out of: Parsons, A., 2026, Investigating the coupled dynamics of streamflow and nitrate-nitrite concentrations at the CONUS scale: poster (mentor Dr. Peishi Jiang), Undergraduate Research and Creative Activity Conference (URCA), University of Alabama, April 2026.
 
