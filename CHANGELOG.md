@@ -7,6 +7,7 @@ All notable changes to Water Coupling Atlas. Versions follow [semantic versionin
 - Brand files in `docs/brand/`: the logo as SVG and PNG, a GitHub social preview card and a square card for posts.
 - This changelog, `CONTRIBUTING.md`, and issue forms for problems and ideas.
 - Keywords, classifiers and project links in `pyproject.toml`.
+- A DOI: releases are archived on Zenodo, 10.5281/zenodo.25216869 for all versions (10.5281/zenodo.25216870 for 2.1.0), with a badge in the README and the DOI in `CITATION.cff`.
 
 ## 2.1.0 (2026-12-14)
 ### Figures

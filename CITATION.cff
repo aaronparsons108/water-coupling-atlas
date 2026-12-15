@@ -13,6 +13,14 @@ authors:
     given-names: Aaron
 version: 2.1.0
 date-released: 2026-12-14
+doi: 10.5281/zenodo.25216869
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25216869
+    description: "All versions; resolves to the latest release"
+  - type: doi
+    value: 10.5281/zenodo.25216870
+    description: "Version 2.1.0"
 license: MIT
 repository-code: "https://github.com/aaronparsons108/water-coupling-atlas"
 url: "https://github.com/aaronparsons108/water-coupling-atlas"

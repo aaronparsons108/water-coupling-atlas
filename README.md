@@ -11,6 +11,7 @@
   <a href="https://github.com/aaronparsons108/water-coupling-atlas/releases"><img src="https://img.shields.io/github/v/tag/aaronparsons108/water-coupling-atlas?sort=semver&label=version&color=1673c9" alt="Latest version"></a>
   <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13-1673c9" alt="Python 3.12 and 3.13">
   <a href="#how-we-know-the-numbers-are-right"><img src="https://img.shields.io/badge/research%20parity-16%2C091%20%2F%2016%2C091-0a7a8c" alt="Research parity: 16,091 of 16,091 numbers reproduced"></a>
+  <a href="https://doi.org/10.5281/zenodo.25216869"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25216869.svg" alt="DOI 10.5281/zenodo.25216869"></a>
   <a href="CITATION.cff"><img src="https://img.shields.io/badge/cite-CITATION.cff-0a7a8c" alt="How to cite"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2b7a3d" alt="MIT license"></a>
 </p>
@@ -108,9 +109,9 @@ Water Coupling Atlas is checked against the study it grew out of. Given that stu
 The study made two choices the app reproduces only in its template's settings: seasons and months needed 15 paired days for mutual information (the full record 30), and a series that never changes scored a mutual information of 0. By default the app asks for 30 paired days everywhere and leaves a constant series without a value, saying why.
 
 ## Citing
-If you use Water Coupling Atlas in your work, please cite it (GitHub's "Cite this repository" uses [CITATION.cff](CITATION.cff)) and the data behind it:
+If you use Water Coupling Atlas in your work, please cite it (GitHub's "Cite this repository" uses [CITATION.cff](CITATION.cff)) and the data behind it. Every release is archived on Zenodo: https://doi.org/10.5281/zenodo.25216869 always points to the latest version, and each version has its own DOI there (2.1.0 is https://doi.org/10.5281/zenodo.25216870).
 
-- Parsons, A., 2026, Water Coupling Atlas (version 2.1.0). https://github.com/aaronparsons108/water-coupling-atlas
+- Parsons, A., 2026, Water Coupling Atlas (version 2.1.0): Zenodo, https://doi.org/10.5281/zenodo.25216870.
 - U.S. Geological Survey. USGS Water Data API. https://api.waterdata.usgs.gov/ (daily values; retrieval dates are written into every export).
 - Carlisle, D.M., 2026, GAGES 3: Environmental Setting of USGS Stream Gage Locations in the Conterminous United States: U.S. Geological Survey data release, https://doi.org/10.5066/P138XCM3.
 - U.S. Geological Survey. Watershed Boundary Dataset (HUC-2 regions). https://www.usgs.gov/national-hydrography/watershed-boundary-dataset
